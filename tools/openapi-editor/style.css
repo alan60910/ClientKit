@@ -1,0 +1,474 @@
+/* openapi-editor 區域樣式；消費順序：src/style.css → 本檔（main.ts import）。
+   版面依 (internal design doc)〈版面〉：≥1100px 左右兩欄（預覽約
+   55%）、<1100px 上下堆疊（R8）。斷點只改 CSS grid，不搬移節點、不用
+   `order`——DOM 序（編輯器 → 預覽）＝兩種版面的視覺序＝Tab 序。 */
+
+/* ---- 本頁在地 token（--oae- 前綴）---- */
+:root {
+  /* 警示色沿用 room-layout-planner 已驗證的字面值：對 #ffffff ≈7.33:1 */
+  --oae-warn: #b00020;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --oae-warn: #ff7b7b; /* 對 #0f1419 ≈7.38:1 */
+  }
+}
+
+/* 深色情境（使用者手動切換）：須與上方 @media 區塊值同步 */
+:root[data-theme='dark'] {
+  --oae-warn: #ff7b7b;
+}
+
+/* ---- a11y：視覺隱藏但保留於 a11y tree／Tab 序（file input、live region）---- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- skip-nav（四條：工具列／編輯器／錯誤清單／預覽）---- */
+.skip-nav {
+  position: relative;
+}
+.skip-link {
+  position: absolute;
+  top: 0;
+  left: -9999px;
+  z-index: 10;
+  padding: 0.625rem 1.25rem;
+  background-color: var(--accent-fill);
+  color: var(--accent-fill-fg);
+  border-radius: 0 0 0.375rem 0;
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-link:focus {
+  left: 0;
+}
+
+/* ---- 訊息區 ---- */
+.alert-message {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.375rem;
+  border-left: 4px solid var(--oae-warn);
+  background-color: var(--surface-dim);
+  color: var(--oae-warn);
+}
+.alert-message.is-empty {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+/* ---- 按鈕系統（比照 room-layout-planner `.btn`）---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.btn:hover {
+  background: var(--surface-dim);
+  border-color: var(--link);
+}
+.btn:focus-visible,
+/* 上傳：原生 input 為 .sr-only，焦點框畫在緊接其後的 label 上 */
+#file-input:focus-visible + label {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+.btn[disabled],
+.btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn--primary {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--accent-fill-fg); /* 對比見 src/style.css 檔頭 */
+  font-weight: 600;
+}
+.btn--primary:hover {
+  background: var(--accent-fill-hover);
+  border-color: var(--accent-fill-hover);
+}
+.btn--danger {
+  border-color: var(--oae-warn);
+  color: var(--oae-warn);
+}
+
+/* ---- 版面：寬版 main（覆寫 src/style.css 的 960px）---- */
+main.oae {
+  max-width: 1800px;
+  padding-block: 1rem 1.5rem;
+}
+main.oae h2 {
+  font-size: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+/* ---- 精簡工具列（低頻控件，視覺權重低）---- */
+.oae-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.875rem;
+}
+.oae-toolbar__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.oae-toolbar__note,
+.oae-status-bar {
+  color: var(--fg-muted);
+  font-size: 0.8125rem;
+}
+.oae-status-bar:empty {
+  display: none;
+}
+/* 狀態列為單一 <p>：多行訊息（下載告知清單等）以換行字元分隔（T2.5 app.ts setStatusSlot） */
+.oae-status-bar {
+  flex-basis: 100%;
+  white-space: pre-line;
+}
+/* 下載鈕停用原因（可見文字；兩鈕以 aria-describedby 指向各自的 span） */
+.oae-download-reason {
+  display: flex;
+  flex-direction: column;
+}
+.oae-download-reason[hidden],
+.oae-download-reason span[hidden] {
+  display: none;
+}
+
+/* ---- 兩欄：行動版（<1100px）單欄堆疊，編輯器在上、預覽在下 ---- */
+.oae-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+.oae-column {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.oae-editor__host {
+  height: 60dvh;
+  min-height: 16rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.oae-preview__host {
+  height: 75dvh;
+  min-height: 20rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  overflow: auto;
+}
+
+/* ---- 錯誤清單（編輯欄底部、可收合）---- */
+.oae-errors {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+}
+.oae-errors summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.oae-errors__empty {
+  color: var(--fg-muted);
+}
+.oae-errors__list {
+  max-height: 12rem;
+  overflow: auto;
+  margin: 0.25rem 0 0;
+  padding-left: 1.5rem;
+}
+.oae-errors__list:empty {
+  display: none;
+}
+.oae-errors__empty[hidden] {
+  display: none;
+}
+.oae-errors__item {
+  margin-block: 0.125rem;
+}
+.oae-errors__item--warning {
+  color: var(--fg-muted);
+}
+/* 可跳至位置的項目：外觀為連結式文字按鈕（點擊移動游標並聚焦編輯器） */
+.oae-errors__jump {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.oae-errors__jump:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+.oae-errors__retry {
+  margin-inline-start: 0.5rem;
+}
+
+/* ---- 預覽 ---- */
+.oae-preview__badge {
+  align-self: flex-start;
+  margin-bottom: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  font-size: 0.8125rem;
+}
+#preview-manual-button {
+  align-self: flex-start;
+  margin-bottom: 0.5rem;
+}
+/* T3.6：dead／停止自動渲染的說明列與按鈕（view.ts 建立，在 host 之前） */
+.oae-preview__notice {
+  margin: 0 0 0.5rem;
+  color: var(--fg);
+}
+.oae-preview__notice[hidden],
+.oae-preview__action[hidden],
+.oae-preview__fallback[hidden] {
+  display: none;
+}
+.oae-preview__action {
+  align-self: flex-start;
+  margin-bottom: 0.5rem;
+}
+/* 外部連結後備列（host 之後；網址可能很長，允許任意處斷行） */
+.oae-preview__fallback {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+.oae-preview__fallback a {
+  color: var(--link);
+}
+.oae-preview__placeholder {
+  padding: 1.5rem;
+  color: var(--fg-muted);
+}
+.oae-preview__badge[hidden] {
+  display: none;
+}
+/* 覆蓋層（「尚無內容」／錯誤摘要）：疊在 iframe 容器之上，不移動容器節點 */
+.oae-preview__host {
+  position: relative;
+}
+.oae-preview__overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 1.5rem;
+  background: var(--surface);
+  color: var(--fg-muted);
+}
+.oae-preview__overlay[hidden] {
+  display: none;
+}
+/* bridge 掛載點（#preview-frame-mount，view.ts 建立、bridge.ts 只管其子 iframe）：
+   鋪滿 host（host 本身不捲動，捲動在 iframe 文件內），疊在靜態佔位之上、覆蓋層
+   （z-index: 1）之下——overlay 為 prepend 的較前兄弟，z-index 較高者恆在上。
+   空的掛載點不參與版面（dead／尚未建立時佔位照常可見、可選取）。 */
+.oae-preview__host > #preview-frame-mount {
+  position: absolute;
+  inset: 0;
+}
+.oae-preview__host > #preview-frame-mount:empty {
+  display: none;
+}
+#preview-frame-mount > iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  /* vendor 尚未載入前 iframe 文件透明：以站台底色蓋住下方佔位 */
+  background: var(--surface);
+}
+/* 有 iframe 時隱藏靜態佔位（a11y tree 也一併移除）。不支援 :has() 的瀏覽器仍由上方
+   絕對定位、不透明底色的 iframe 蓋住佔位，只是佔位文字留在 a11y tree。 */
+.oae-preview__host:has(> #preview-frame-mount > iframe) > .oae-preview__placeholder {
+  display: none;
+}
+
+/* ---- CodeMirror 6（T2.5）：以站台變數重繪預設淺色主題，深色主題下可讀 ----
+   CM6 的主題樣式以產生的 class（.ͼ1 等）限定範圍，故以 #editor-host 提高
+   specificity 覆寫。語法高亮用 @lezer/highlight 的 classHighlighter（穩定的
+   tok-* class），配色以 --oae-tok-* 變數依主題給值；字色取 GitHub 淺色／深色
+   配色（皆對白底／#0f1419 達 AA 4.5:1）。 */
+:root {
+  --oae-cm-selection: #d9d9d9;
+  --oae-cm-selection-focused: #d7d4f0;
+  --oae-tok-key: #0550ae;
+  --oae-tok-string: #116329;
+  --oae-tok-literal: #953800;
+  --oae-tok-comment: #57606a;
+  --oae-tok-label: #8250df;
+  --oae-tok-type: #cf222e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --oae-cm-selection: #30363d;
+    --oae-cm-selection-focused: #264f78;
+    --oae-tok-key: #79c0ff;
+    --oae-tok-string: #7ee787;
+    --oae-tok-literal: #ffa657;
+    --oae-tok-comment: #8b949e;
+    --oae-tok-label: #d2a8ff;
+    --oae-tok-type: #ff7b72;
+  }
+}
+/* 深色情境（使用者手動切換）：須與上方 @media 區塊值同步 */
+:root[data-theme='dark'] {
+  --oae-cm-selection: #30363d;
+  --oae-cm-selection-focused: #264f78;
+  --oae-tok-key: #79c0ff;
+  --oae-tok-string: #7ee787;
+  --oae-tok-literal: #ffa657;
+  --oae-tok-comment: #8b949e;
+  --oae-tok-label: #d2a8ff;
+  --oae-tok-type: #ff7b72;
+}
+#editor-host .tok-propertyName {
+  color: var(--oae-tok-key);
+}
+#editor-host .tok-string {
+  color: var(--oae-tok-string);
+}
+#editor-host .tok-string2,
+#editor-host .tok-number,
+#editor-host .tok-bool,
+#editor-host .tok-atom,
+#editor-host .tok-literal {
+  color: var(--oae-tok-literal);
+}
+#editor-host .tok-comment {
+  color: var(--oae-tok-comment);
+  font-style: italic;
+}
+#editor-host .tok-labelName {
+  color: var(--oae-tok-label);
+}
+#editor-host .tok-typeName,
+#editor-host .tok-keyword {
+  color: var(--oae-tok-type);
+}
+#editor-host .tok-meta,
+#editor-host .tok-punctuation {
+  color: var(--fg-muted);
+}
+
+#editor-host .cm-editor {
+  height: 100%;
+  background-color: var(--surface);
+  color: var(--fg);
+}
+#editor-host .cm-editor.cm-focused {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+#editor-host .cm-scroller {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.875rem;
+}
+#editor-host .cm-content {
+  color: var(--fg);
+}
+#editor-host .cm-cursor,
+#editor-host .cm-dropCursor {
+  border-left-color: var(--fg);
+}
+#editor-host .cm-selectionBackground {
+  background-color: var(--oae-cm-selection);
+}
+#editor-host .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background-color: var(--oae-cm-selection-focused);
+}
+#editor-host .cm-gutters {
+  background-color: var(--surface-dim);
+  color: var(--fg-muted);
+  border-right: 1px solid var(--border);
+}
+#editor-host .cm-panels {
+  background-color: var(--surface-dim);
+  color: var(--fg);
+}
+#editor-host .cm-panels-top {
+  border-bottom: 1px solid var(--border);
+}
+#editor-host .cm-panels-bottom {
+  border-top: 1px solid var(--border);
+}
+#editor-host .cm-textfield {
+  background-color: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+}
+#editor-host .cm-button {
+  background-image: none;
+  background-color: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+}
+#editor-host .cm-tooltip {
+  background-color: var(--surface-dim);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+}
+#editor-host .cm-panel.cm-panel-lint ul [aria-selected] {
+  background-color: var(--badge-bg);
+  color: var(--badge-fg);
+}
+
+/* ---- 桌面（≥1100px）：左右兩欄、各自捲動容器，預覽欄約 55% ---- */
+@media (min-width: 1100px) {
+  .oae-columns {
+    grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+    height: max(32rem, calc(100dvh - 2rem));
+  }
+  .oae-column {
+    min-height: 0;
+  }
+  .oae-editor__host,
+  .oae-preview__host {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+}

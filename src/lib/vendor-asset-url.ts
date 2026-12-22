@@ -1,4 +1,7 @@
 /**
+ * 共用模組：自 `tools/video-converter/asset-url.ts` 搬至 `src/lib/`（sprint 19
+ * T1.8），供 video-converter 與 openapi-editor 等工具共用；行為不變。
+ *
  * vendor 資產絕對 URL 構造（(internal design doc) §Vite；已查證事實
  * 14）：工具頁固定位於 `tools/<slug>/` 兩層深（SPEC.md「工具頁骨架」慣例），
  * 故從頁面自身 URL 上溯兩層即可構出站台根目錄，再接上 vendor 相對路徑。

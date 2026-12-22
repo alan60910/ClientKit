@@ -28,9 +28,11 @@
  * semantics byte-for-byte (the CLI shell in verify-dist.mjs just prints
  * `runAllChecks(...)`'s result and picks the exit code).
  */
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, posix, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
+import { PINNED_SWAGGER_UI_VERSION, SWAGGER_UI_ASSETS } from './vendor-swagger-ui.mjs'
 
 /**
  * Reads `<distDir>/<relativePath>` as UTF-8 text.
@@ -340,6 +342,7 @@ export const ENTRY_ANCHOR_SLUGS = [
   'video-converter',
   'statusline-builder',
   'room-layout-planner',
+  'openapi-editor',
 ]
 
 /**
@@ -703,6 +706,352 @@ export function checkPackageJsonFontDeps(rootDir) {
   return messages
 }
 
+// --- openapi-editor (sprint 19, T3.7) ----------------------------------------
+// (internal design doc) 〈依賴、vendor 與體積〉(r4)：vendored
+// swagger-ui-dist 五檔＋marker、vendor 目錄無可執行頁、本工具 JS／vendor
+// gzip 上限、預覽 CSP hash、room-layout 不得夾帶 CM6。`nerd`／`woff2` 全域
+// 掃描（checkNerdFontRegression）**不排除** `dist/vendor/swagger-ui/`——T0.0 與
+// S2 對 pin 版 bundle／css 實測 0 命中；升版時重跑 `npm run verify:dist`。
+
+export const OPENAPI_EDITOR_SLUG = 'openapi-editor'
+const SWAGGER_UI_VENDOR_DIR = 'vendor/swagger-ui'
+
+/**
+ * Vendor 目錄 gzip 上限（bytes）。加總對象＝`dist/vendor/swagger-ui/` 下除
+ * `.version` marker 以外**每個檔案**各自 `gzipSync(level 9)` 後的位元組和
+ * （目前即白名單五檔）。T0.7 實測五檔 482,208 B，× 1.15 ＝ 554,539 B。
+ * swagger-ui 升版後須重測並於此改一個常數。
+ */
+export const SWAGGER_UI_VENDOR_GZIP_CAP_BYTES = 554_539
+
+/**
+ * 本工具 JS 依賴下限（bytes）＝CM6 最小組合 127,652 ＋ yaml worker 29,960
+ * （PLAN r4，T0.7，gzip-9）。上限公式 `max(下限, round(實測 × 1.15))`，
+ * 其中「實測」為下方 {@link measureOpenApiEditorJsGzip} 的總和。
+ */
+export const OPENAPI_EDITOR_JS_GZIP_FLOOR_BYTES = 157_612
+
+/**
+ * 本工具 JS gzip 上限（bytes）。**調整點只有這一個常數**。
+ *
+ * 實測量法（gzip level 9，各 chunk 單獨壓後相加）：從
+ * `dist/tools/openapi-editor/index.html` 收集 `<script src>`／modulepreload 的
+ * chunk（入口＋共享的 theme chunk），再遞迴跟進 chunk 內的
+ * `new URL("<chunk>.js", import.meta.url)`（解析 worker chunk）與相對
+ * `from"./x.js"`／`import("./x.js")` 參照，全部去重後加總。
+ *
+ * 目前值 ＝ round(189,622 × 1.15) ＝ 218,065。189,622 ＝ 2026-12-17 M3（T3.6
+ * 完成後）實測：entry 149,496 ＋ theme 782 ＋ vendor-asset-url 304 ＋ parse
+ * worker 39,040。日後重訂：以 `measureOpenApiEditorJsGzip('dist')` 重測，改此
+ * 常數為 `max(OPENAPI_EDITOR_JS_GZIP_FLOOR_BYTES, round(新實測 × 1.15))`。
+ */
+export const OPENAPI_EDITOR_JS_GZIP_CAP_BYTES = Math.max(OPENAPI_EDITOR_JS_GZIP_FLOOR_BYTES, 218_065)
+
+/**
+ * @param {string} distDir
+ * @returns {string[]}
+ */
+export function checkSwaggerUiVendor(distDir) {
+  /** @type {string[]} */
+  const messages = []
+  const vendorRel = SWAGGER_UI_VENDOR_DIR
+  const vendorAbs = resolve(distDir, vendorRel)
+  if (!existsSync(vendorAbs)) {
+    messages.push(
+      `missing dist/${vendorRel}/ (did the prebuild vendor-swagger-ui.mjs hook run?)`,
+    )
+    return messages
+  }
+
+  for (const name of SWAGGER_UI_ASSETS) {
+    if (!existsSync(resolve(vendorAbs, name))) {
+      messages.push(`missing dist/${vendorRel}/${name} (did the prebuild vendor-swagger-ui.mjs hook run?)`)
+    }
+  }
+
+  // marker: first line = pinned version; then `<sha256>  <file>` lines that
+  // must match the bytes actually shipped.
+  const markerPath = resolve(vendorAbs, '.version')
+  if (!existsSync(markerPath)) {
+    messages.push(`missing dist/${vendorRel}/.version marker`)
+  } else {
+    const lines = readFileSync(markerPath, 'utf-8').split(/\r?\n/).filter((line) => line !== '')
+    if (lines[0] !== PINNED_SWAGGER_UI_VERSION) {
+      messages.push(
+        `dist/${vendorRel}/.version first line is "${lines[0] ?? ''}", expected the pinned swagger-ui-dist version "${PINNED_SWAGGER_UI_VERSION}"`,
+      )
+    }
+    /** @type {Map<string, string>} */
+    const marked = new Map()
+    for (const line of lines.slice(1)) {
+      const match = /^([0-9a-f]{64}) {2}(.+)$/.exec(line)
+      if (match) marked.set(match[2] ?? '', match[1] ?? '')
+    }
+    for (const name of SWAGGER_UI_ASSETS) {
+      const file = resolve(vendorAbs, name)
+      if (!existsSync(file)) continue
+      const expected = marked.get(name)
+      if (expected === undefined) {
+        messages.push(`dist/${vendorRel}/.version has no sha256 line for ${name}`)
+      } else if (createHash('sha256').update(readFileSync(file)).digest('hex') !== expected) {
+        messages.push(`dist/${vendorRel}/${name} does not match its sha256 in the .version marker`)
+      }
+    }
+  }
+
+  // Walk the vendor dir: no .html anywhere, no non-whitelisted file, and sum
+  // the gzip-9 size of every file except the marker.
+  let gzipTotal = 0
+  /** @param {string} dirAbs @param {string} prefix */
+  const walk = (dirAbs, prefix) => {
+    for (const entry of readdirSync(dirAbs, { withFileTypes: true })) {
+      const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`
+      const abs = resolve(dirAbs, entry.name)
+      if (entry.isDirectory()) {
+        walk(abs, rel)
+        continue
+      }
+      if (/\.html?$/i.test(entry.name)) {
+        messages.push(`dist/${vendorRel}/${rel} is an executable page — .html files must never be vendored (PLAN: 可執行頁不得複製)`)
+      } else if (rel !== '.version' && !SWAGGER_UI_ASSETS.includes(rel)) {
+        messages.push(`dist/${vendorRel}/${rel} is not on the vendor whitelist (${SWAGGER_UI_ASSETS.join(', ')})`)
+      }
+      if (rel !== '.version') gzipTotal += gzipSync(readFileSync(abs), { level: 9 }).length
+    }
+  }
+  walk(vendorAbs, '')
+  if (gzipTotal > SWAGGER_UI_VENDOR_GZIP_CAP_BYTES) {
+    messages.push(
+      `dist/${vendorRel}/ gzip total is ${gzipTotal} bytes, over the ${SWAGGER_UI_VENDOR_GZIP_CAP_BYTES}-byte cap；${GZIP_PROXY_NOTE}`,
+    )
+  }
+  return messages
+}
+
+// Chunk cross-references in Vite/Rolldown output. Quotes may be ", ' or `
+// (minifier output uses backticks for `new URL(\`x.js\`,import.meta.url)`).
+const CHUNK_NEW_URL_PATTERN = /new URL\(\s*(["'`])([^"'`]+?\.js)\1\s*,\s*import\.meta\.url\s*\)/g
+const CHUNK_IMPORT_PATTERN = /(?:\bfrom|\bimport)\s*\(?\s*(["'`])(\.{1,2}\/[^"'`]+?\.js)\1/g
+
+/**
+ * Resolves every JS chunk that belongs to the openapi-editor page: the
+ * html's `<script src>`/modulepreload chunks plus, transitively, every chunk
+ * they reference via `new URL("…", import.meta.url)` (worker chunks) or a
+ * relative import. Returns dist-relative POSIX paths, deduplicated, with
+ * dangling references reported separately.
+ *
+ * @param {string} distDir
+ * @param {string} html built dist/tools/openapi-editor/index.html
+ * @returns {{ chunks: string[], workers: string[], dangling: string[] }}
+ */
+export function collectOpenApiEditorChunks(distDir, html) {
+  const entryDir = `tools/${OPENAPI_EDITOR_SLUG}`
+  /** @type {string[]} */
+  const queue = []
+  for (const href of collectEntryAssetRefs(html).js) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')) continue
+    queue.push(posix.normalize(posix.join(entryDir, href.split(/[?#]/)[0] ?? '')))
+  }
+  /** @type {Set<string>} */
+  const seen = new Set()
+  /** @type {Set<string>} */
+  const workers = new Set()
+  /** @type {string[]} */
+  const dangling = []
+  while (queue.length > 0) {
+    const chunk = /** @type {string} */ (queue.shift())
+    if (seen.has(chunk)) continue
+    seen.add(chunk)
+    const abs = resolve(distDir, chunk)
+    if (chunk.startsWith('..') || !existsSync(abs)) {
+      dangling.push(chunk)
+      seen.delete(chunk)
+      continue
+    }
+    const text = readFileSync(abs, 'utf-8')
+    const chunkDir = posix.dirname(chunk)
+    for (const match of text.matchAll(CHUNK_NEW_URL_PATTERN)) {
+      const target = posix.normalize(posix.join(chunkDir, match[2] ?? ''))
+      workers.add(target)
+      queue.push(target)
+    }
+    for (const match of text.matchAll(CHUNK_IMPORT_PATTERN)) {
+      queue.push(posix.normalize(posix.join(chunkDir, match[2] ?? '')))
+    }
+  }
+  return { chunks: Array.from(seen), workers: Array.from(workers), dangling }
+}
+
+/**
+ * Sum of per-chunk gzip-9 sizes for the openapi-editor page (the number the
+ * OPENAPI_EDITOR_JS_GZIP_CAP_BYTES formula is based on). Exported so the
+ * coordinator can re-measure with
+ * `node -e "import('./scripts/verify-dist-checks.mjs').then(m=>console.log(m.measureOpenApiEditorJsGzip('dist')))"`.
+ *
+ * @param {string} distDir
+ * @returns {{ total: number, perChunk: { path: string, bytes: number }[] } | null} null when the page was not built
+ */
+export function measureOpenApiEditorJsGzip(distDir) {
+  const { content } = readDistFile(distDir, `tools/${OPENAPI_EDITOR_SLUG}/index.html`)
+  if (content === null) return null
+  const { chunks } = collectOpenApiEditorChunks(distDir, content)
+  const perChunk = chunks.map((path) => ({
+    path,
+    bytes: gzipSync(readFileSync(resolve(distDir, path)), { level: 9 }).length,
+  }))
+  return { total: perChunk.reduce((sum, chunk) => sum + chunk.bytes, 0), perChunk }
+}
+
+/**
+ * @param {string} distDir
+ * @returns {string[]}
+ */
+export function checkOpenApiEditorJsBudget(distDir) {
+  /** @type {string[]} */
+  const messages = []
+  const entryRel = `tools/${OPENAPI_EDITOR_SLUG}/index.html`
+  const { content, missingMessage } = readDistFile(distDir, entryRel)
+  if (missingMessage !== null) {
+    messages.push(missingMessage)
+    return messages
+  }
+  const html = /** @type {string} */ (content)
+  const { workers, dangling } = collectOpenApiEditorChunks(distDir, html)
+  for (const path of dangling) {
+    messages.push(`dist/${entryRel} (transitively) references dist/${path} but it does not exist`)
+  }
+  // Guard against silently under-counting: the yaml parse worker is located
+  // from a literal `new URL("…", import.meta.url)`; if none is found the
+  // build changed shape and this budget would only weigh the entry chunk.
+  if (workers.length === 0) {
+    messages.push(
+      `no worker chunk found: no JS chunk of dist/${entryRel} contains a literal new URL("….js", import.meta.url) — the parse worker is not covered by the JS budget`,
+    )
+  }
+  const measured = measureOpenApiEditorJsGzip(distDir)
+  if (measured !== null && measured.total > OPENAPI_EDITOR_JS_GZIP_CAP_BYTES) {
+    const perChunk = measured.perChunk.map((chunk) => `${chunk.path} ${chunk.bytes} bytes`).join(', ')
+    messages.push(
+      `dist/${entryRel} JS gzip total (entry + worker + shared chunks) is ${measured.total} bytes, over the ${OPENAPI_EDITOR_JS_GZIP_CAP_BYTES}-byte cap — per chunk: ${perChunk}；${GZIP_PROXY_NOTE}`,
+    )
+  }
+  return messages
+}
+
+/**
+ * Expected CSP hash constants, derived from the *source* bytes so verify-dist
+ * needs no TS import (tools/openapi-editor/preview-doc.ts holds the same two
+ * constants, pinned to these very bytes by preview-doc.test.ts):
+ *  - bootstrap: base64 sha256 of tools/openapi-editor/preview-bootstrap.js bytes;
+ *  - override CSS: base64 sha256 of the UTF-8 of the JSON-decoded
+ *    `var OVERRIDE_CSS = "…";` literal inside it.
+ *
+ * @param {string} rootDir
+ * @returns {{ bootstrap: string, overrideCss: string } | { error: string }}
+ */
+export function computeExpectedCspHashes(rootDir) {
+  const sourceRel = 'tools/openapi-editor/preview-bootstrap.js'
+  const sourcePath = resolve(rootDir, sourceRel)
+  if (!existsSync(sourcePath)) return { error: `missing ${sourceRel} (cannot derive the expected CSP hashes)` }
+  const bytes = readFileSync(sourcePath)
+  const literal = /var OVERRIDE_CSS = ("(?:[^"\\]|\\.)*");/.exec(bytes.toString('utf-8'))
+  if (literal === null) return { error: `${sourceRel} has no "var OVERRIDE_CSS = \\"…\\";" literal` }
+  /** @type {string} */
+  let css
+  try {
+    css = JSON.parse(literal[1] ?? '')
+  } catch {
+    return { error: `${sourceRel} OVERRIDE_CSS literal is not valid JSON` }
+  }
+  return {
+    bootstrap: createHash('sha256').update(bytes).digest('base64'),
+    overrideCss: createHash('sha256').update(Buffer.from(css, 'utf-8')).digest('base64'),
+  }
+}
+
+/**
+ * The built openapi-editor JS must carry both CSP `'sha256-…'` hashes, equal
+ * to the ones computed from the bootstrap source. The CSP string is composed
+ * at runtime from the constants, and a minifier may or may not fold the
+ * template, so presence = "the exact hash string appears in the chunk next to
+ * a `sha256-` marker"; additionally any *literal* `sha256-<44 base64>` token
+ * in the chunks must be one of the two expected values (a stale hash left
+ * behind after a bootstrap edit fails here).
+ *
+ * @param {string} distDir
+ * @param {string} rootDir
+ * @returns {string[]}
+ */
+export function checkOpenApiEditorCsp(distDir, rootDir) {
+  /** @type {string[]} */
+  const messages = []
+  const entryRel = `tools/${OPENAPI_EDITOR_SLUG}/index.html`
+  const { content, missingMessage } = readDistFile(distDir, entryRel)
+  if (missingMessage !== null) {
+    messages.push(missingMessage)
+    return messages
+  }
+  const expected = computeExpectedCspHashes(rootDir)
+  if ('error' in expected) {
+    messages.push(expected.error)
+    return messages
+  }
+  const { chunks } = collectOpenApiEditorChunks(distDir, /** @type {string} */ (content))
+  const js = chunks
+    .filter((path) => existsSync(resolve(distDir, path)))
+    .map((path) => readFileSync(resolve(distDir, path), 'utf-8'))
+    .join('\n')
+  const allowed = new Set([expected.bootstrap, expected.overrideCss])
+  for (const [label, hash] of [
+    ['preview-bootstrap.js', expected.bootstrap],
+    ['OVERRIDE_CSS', expected.overrideCss],
+  ]) {
+    if (!js.includes('sha256-') || !js.includes(hash)) {
+      messages.push(
+        `built openapi-editor JS has no CSP 'sha256-${hash}' token for ${label} — bootstrap edited without updating BOOTSTRAP_SHA256/OVERRIDE_CSS_SHA256 in tools/openapi-editor/preview-doc.ts, or preview-doc is not in the bundle`,
+      )
+    }
+  }
+  for (const match of js.matchAll(/sha256-([A-Za-z0-9+/]{43}=)/g)) {
+    if (!allowed.has(match[1] ?? '')) {
+      messages.push(
+        `built openapi-editor JS contains CSP token 'sha256-${match[1]}' which matches neither the bootstrap nor the OVERRIDE_CSS hash computed from source`,
+      )
+    }
+  }
+  return messages
+}
+
+/**
+ * CodeMirror must stay in the openapi-editor chunk only: the chunks the
+ * room-layout-planner entry page loads must not contain the CM6 marker
+ * class prefix `cm-editor`.
+ *
+ * @param {string} distDir
+ * @returns {string[]}
+ */
+export function checkRoomLayoutNoCodeMirror(distDir) {
+  /** @type {string[]} */
+  const messages = []
+  const entryRel = `tools/${ROOM_LAYOUT_PLANNER_SLUG}/index.html`
+  const { content, missingMessage } = readDistFile(distDir, entryRel)
+  if (missingMessage !== null) {
+    messages.push(missingMessage)
+    return messages
+  }
+  const { js, css } = collectEntryAssetRefs(/** @type {string} */ (content))
+  for (const href of [...js, ...css]) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')) continue
+    const rel = posix.normalize(posix.join(`tools/${ROOM_LAYOUT_PLANNER_SLUG}`, href.split(/[?#]/)[0] ?? ''))
+    const abs = resolve(distDir, rel)
+    if (rel.startsWith('..') || !existsSync(abs)) continue // dangling refs are the budget check's job
+    if (readFileSync(abs, 'utf-8').includes('cm-editor')) {
+      messages.push(`dist/${rel} (loaded by ${ROOM_LAYOUT_PLANNER_SLUG}) contains "cm-editor" — CodeMirror must not leak into other tools' chunks`)
+    }
+  }
+  return messages
+}
+
 // --- Orchestrator ------------------------------------------------------------
 
 /**
@@ -734,6 +1083,11 @@ export function runAllChecks(distDir, rootDir) {
   messages.push(...checkRoomLayoutPlannerBudget(distDir))
   messages.push(...checkNerdFontRegression(distDir))
   messages.push(...checkPackageJsonFontDeps(rootDir))
+
+  messages.push(...checkSwaggerUiVendor(distDir))
+  messages.push(...checkOpenApiEditorJsBudget(distDir))
+  messages.push(...checkOpenApiEditorCsp(distDir, rootDir))
+  messages.push(...checkRoomLayoutNoCodeMirror(distDir))
 
   return messages
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { vendorAssetUrl } from './asset-url.js'
+import { vendorAssetUrl } from './vendor-asset-url.js'
 
 describe('vendorAssetUrl', () => {
   it('root 部署（站台位於網域根目錄）：上溯兩層抵達根目錄', () => {

@@ -50,7 +50,7 @@
 
 import { FFmpeg } from '@ffmpeg/ffmpeg'
 import { fetchFile } from '@ffmpeg/util'
-import { vendorAssetUrl } from './asset-url.js'
+import { vendorAssetUrl } from '../../src/lib/vendor-asset-url.js'
 import { parseProbeJson, type ProbeResult } from './probe.js'
 
 export interface FFmpegLogEvent {

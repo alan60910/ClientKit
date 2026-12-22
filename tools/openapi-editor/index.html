@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenAPI（Swagger）編輯預覽器｜ClientKit</title>
+    <meta
+      name="description"
+      content="在瀏覽器端編輯 OpenAPI（Swagger）YAML／JSON 規格並即時預覽 API 文件，可開啟本機檔案、下載 YAML 或 JSON，內容不會上傳。"
+    />
+    <!-- 讓瀏覽器在任何 CSS 套用前就能為深色偏好使用者選深色預設畫布（配合下方換頁白閃防護 style）。 -->
+    <meta name="color-scheme" content="light dark" />
+    <!--
+      主題切換 FOUC 防護（(internal design doc) §D4，
+      實文釘死；四個工具頁 byte-identical）：在樣式表套用前先讀
+      localStorage 的手動切換紀錄並補上 data-theme，避免「深色 OS 手選
+      淺色」重整時先閃一下深色 UA 預設。優先次序（localStorage＞系統＞
+      淺色）與 toggle 鈕的 wiring／aria-pressed 同步在 src/theme.ts，
+      main.ts 於任何渲染前 import。
+    -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('clientkit-theme');
+          if (t === 'dark' || t === 'light')
+            document.documentElement.setAttribute('data-theme', t);
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      /* 防換頁白閃：首繪前先給 html 主題底色（色值須與 src/style.css 的 --bg／--dark-bg 保持同步） */
+      html { background-color: #ffffff; }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme='light']) { background-color: #0f1419; }
+      }
+      html[data-theme='dark'] { background-color: #0f1419; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="../../" class="back-link">← 返回 ClientKit</a>
+      <h1>OpenAPI（Swagger）編輯預覽器</h1>
+      <p>在瀏覽器端編輯 OpenAPI／Swagger 規格（YAML 或 JSON）並預覽 API 文件；內容不會上傳到任何伺服器。</p>
+      <button type="button" class="theme-toggle" aria-pressed="false">深色模式切換</button>
+    </header>
+    <!--
+      skip-nav（(internal design doc)〈版面〉）：工具列／編輯器／
+      錯誤清單／預覽各一條落點，比照 room-layout-planner 置於 header 與
+      <main> 之間。落點皆為帶名稱的 <section tabindex="-1">——錨點跳轉同時
+      移動焦點。守門測試（page.dom.test.ts）複製 statusline skip-nav 謂詞。
+    -->
+    <nav class="skip-nav" aria-label="區塊快速跳轉">
+      <a class="skip-link" href="#toolbar-section" data-testid="skip-to-toolbar">跳至工具列</a>
+      <a class="skip-link" href="#editor-section" data-testid="skip-to-editor">跳至編輯器</a>
+      <a class="skip-link" href="#error-list-section" data-testid="skip-to-errors">跳至錯誤清單</a>
+      <a class="skip-link" href="#preview-section" data-testid="skip-to-preview">跳至預覽</a>
+    </nav>
+    <main class="oae">
+      <!--
+        常駐播報通道（SPEC Conventions：live region 須常駐 a11y tree，不得以
+        display:none／hidden 切換承載播報）：main.ts 只以 textContent 覆寫，
+        永不切換 hidden。
+        - #live-status：polite 播報（PLAN〈主頁狀態模型〉「播報」欄），視覺隱藏
+        - #alert：role=alert（worker-failed 等），空內容時 .is-empty 收合視覺框
+        兩者刻意不帶 accessible name，不構成 skip 謂詞的「分區」。
+      -->
+      <div id="live-status" data-testid="live-status" role="status" aria-live="polite" class="sr-only"></div>
+      <div id="alert" data-testid="alert" role="alert" class="alert-message is-empty"></div>
+
+      <!--
+        精簡工具列（PLAN〈版面〉判準二：低頻控件，視覺權重低於兩欄）。
+        上傳＝原生 file input（.sr-only，留在 Tab 序）＋其後的 <label> 作為
+        視覺按鈕；焦點框由 style.css 以 `#file-input:focus-visible + label`
+        畫在 label 上。下載鈕的啟用狀態由 T2.4（download.ts）依下載矩陣設定。
+      -->
+      <section id="toolbar-section" data-testid="toolbar" class="oae-toolbar" aria-label="工具列" tabindex="-1">
+        <div class="oae-toolbar__group">
+          <input
+            type="file"
+            id="file-input"
+            data-testid="file-input"
+            name="file"
+            accept=".yaml,.yml,.json,application/json,application/yaml,text/yaml"
+            class="sr-only"
+          />
+          <label for="file-input" class="btn" data-testid="upload-label">上傳</label>
+          <button type="button" class="btn" id="download-yaml" data-testid="download-yaml">下載 YAML</button>
+          <button type="button" class="btn" id="download-json" data-testid="download-json">下載 JSON</button>
+          <button type="button" class="btn" id="load-sample" data-testid="load-sample">載入範例</button>
+          <button type="button" class="btn btn--danger" id="clear-button" data-testid="clear-button">清空</button>
+        </div>
+        <div class="oae-toolbar__group oae-toolbar__draft">
+          <input
+            type="checkbox"
+            id="autosave-toggle"
+            data-testid="autosave-toggle"
+            aria-describedby="autosave-disclosure"
+            checked
+          />
+          <label for="autosave-toggle">自動存檔草稿</label>
+          <p id="autosave-disclosure" data-testid="autosave-disclosure" class="oae-toolbar__note">
+            草稿存在本機瀏覽器、與同網域其他頁面共用儲存空間。
+          </p>
+        </div>
+        <!-- 狀態列（可見、非 live region）：常駐狀態如「草稿未儲存」由 T2.5／T2.6 寫入。 -->
+        <p id="status-bar" data-testid="status-bar" class="oae-status-bar"></p>
+      </section>
+
+      <!--
+        兩欄版面 wrapper（純版面、無語意）：DOM 序＝編輯器 → 預覽＝視覺序＝
+        Tab 序。≥1100px 左右兩欄（預覽約 55%），<1100px 上下堆疊（R8）；
+        斷點切換只改 CSS grid，不搬移任何節點——#preview-frame-host 未來
+        承載 iframe，移動節點會使 iframe 重新載入。
+      -->
+      <div class="oae-columns">
+        <section id="editor-section" data-testid="editor-section" class="oae-column oae-editor" aria-labelledby="editor-heading" tabindex="-1">
+          <h2 id="editor-heading">編輯器</h2>
+          <!-- CodeMirror 6 掛載點（T2.2 editor.ts）。 -->
+          <div id="editor-host" data-testid="editor-host" class="oae-editor__host"></div>
+
+          <!-- 錯誤清單（可收合）：在編輯欄底部；內容由 T2.5 以 textContent 產生。 -->
+          <section id="error-list-section" data-testid="error-list-section" class="oae-errors" aria-label="錯誤清單" tabindex="-1">
+            <details id="error-list-details" data-testid="error-list-details" open>
+              <summary data-testid="error-list-summary">
+                錯誤清單（<span id="error-count" data-testid="error-count">0</span>）
+              </summary>
+              <p id="error-list-empty" data-testid="error-list-empty" class="oae-errors__empty">目前沒有錯誤。</p>
+              <ol id="error-list" data-testid="error-list" class="oae-errors__list"></ol>
+            </details>
+          </section>
+        </section>
+
+        <section id="preview-section" data-testid="preview-section" class="oae-column oae-preview" aria-labelledby="preview-heading" tabindex="-1">
+          <h2 id="preview-heading">預覽</h2>
+          <!-- 預覽狀態徽章（「預覽已過期」等，T2.5 切換 hidden；非 live region，播報走 #live-status）。 -->
+          <p id="preview-badge" data-testid="preview-badge" class="oae-preview__badge" hidden></p>
+          <!-- 手動預覽模式（T2.6）：哨兵為 '1' 時顯示，按下才渲染。 -->
+          <button type="button" class="btn btn--primary" id="preview-manual-button" data-testid="preview-manual-button" hidden>預覽</button>
+          <!--
+            iframe 容器（srcdoc sandbox iframe 由 bridge 掛在 view 建立的
+            #preview-frame-mount 下）：任何斷點都不得移動此節點。佔位文字只在
+            還沒有 iframe 時可見；平時文字須與 present.ts APP_STRINGS.previewLoading
+            相同（page 測試釘住），dead 時由 view.ts 改寫。
+          -->
+          <div id="preview-frame-host" data-testid="preview-frame-host" class="oae-preview__host">
+            <p id="preview-placeholder" data-testid="preview-placeholder" class="oae-preview__placeholder">正在載入預覽…</p>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer>
+      <p>ClientKit — 所有處理皆於瀏覽器端完成，不會上傳任何資料。</p>
+      <p>
+        © 2026 alan60910 · <a href="https://github.com/alan60910">GitHub</a> ·
+        <a href="https://github.com/alan60910/ClientKit/blob/main/LICENSE">MIT License</a>
+      </p>
+    </footer>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

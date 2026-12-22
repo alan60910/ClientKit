@@ -5,8 +5,9 @@ Architecture and feature spec, kept in sync with the codebase. Updated by
 
 ## Architecture overview
 ClientKit（原 EZTools）是一個純靜態的網頁工具合集，以 TypeScript 開發，部署於 GitHub Pages。
-沒有後端伺服器，所有處理（媒體轉換／編輯、開發者小工具之設定產生與空間／幾何
-規劃）皆在使用者的瀏覽器端完成。以 Vite 建置為 MPA（Multi-Page Application）：入口頁面
+沒有後端伺服器，所有處理（媒體轉換／編輯、開發者小工具之設定產生與 OpenAPI
+規格編輯預覽、空間／幾何規劃）皆在使用者的瀏覽器端完成；不可信第三方 UI 於
+`srcdoc` sandbox iframe（opaque origin）內渲染。以 Vite 建置為 MPA（Multi-Page Application）：入口頁面
 （`index.html`）靜態列出所有工具；入口頁零框架 JS，唯一例外為 `<head>`
 內主題切換 inline script（零依賴、零網路請求，白名單受 verify-dist
 斷言把關）；各工具為 `tools/<slug>/` 下的獨立頁面，建置時自動掃描收錄。入口頁清單於建置／開發期由 `src/tools.ts`
@@ -25,7 +26,7 @@ Pages。
   `aria-pressed` 同步、localStorage 讀寫皆 best-effort；matchMedia
   change／storage 事件雙監聽（`initThemeSync`），OS 變更與跨分頁切換
   即時同步 toggle 態；跨分頁 storage 清除（外部事件、非 toggle 路徑）
-  時回跟隨系統）；六頁共用的
+  時回跟隨系統）；七頁共用的
   footer（作者／GitHub／授權連結）與主題切換鈕則以共用 markup＋
   `src/style.css` token 呈現，各頁 `<head>` 另有防 FOUC 的 inline
   bootstrap script（見 Conventions／Architecture overview 的零框架 JS
@@ -39,7 +40,8 @@ Pages。
   gif-encode 重編碼（module Web Worker）；位於 `tools/gif-editor/`
 - 共用純邏輯模組 `src/lib/`（composite 合成、gif-encode 編碼管線、
   gif-reader（byte 級測試 oracle）、color（WCAG 相對亮度／對比／自動前景，
-  自 statusline-builder 抽出）、共用測試工具）
+  自 statusline-builder 抽出）、vendor-asset-url（vendor 資產絕對 URL
+  構造，自 video-converter 抽出）、共用測試工具）
 - 影片格式轉換工具 — ffmpeg.wasm（單執行緒 core，self-host vendor）
   ffprobe 探測 → 白名單 remux 優先／轉碼後備／blind-transcode 降級 → MP4；
   位於 `tools/video-converter/`
@@ -118,6 +120,14 @@ Pages。
   JSON／PNG 匯出、URL hash 分享（連結本身含整份平面圖，載入為預覽態）、
   物件屬性欄、家具件數軟上限 `settings.maxItems`，零 runtime 依賴；位於
   `tools/room-layout-planner/`，設計細節見 `(internal design doc)`
+- OpenAPI（Swagger）編輯預覽器 — CodeMirror 6 編輯 YAML／JSON → module Web
+  Worker 內以 `yaml`／`JSON.parse` 解析、正規化與 YAML↔JSON 轉換（逾時 10 s 即
+  中止）→ 規格以 JSON 字串經 `MessageChannel` 送入 `srcdoc` sandbox iframe，
+  由 vendored Swagger UI 渲染（無 Try it out／Authorize）；CSP 封鎖 iframe 對外的
+  被動資源載入與 fetch，外部連結由主頁代開（隔離規則見 Conventions）；上傳、
+  原文／轉換下載、localStorage 草稿；輸入上限 4,000,000、預覽上限 16,000,000
+  UTF-16 code unit（超過預覽上限仍可編輯與下載）；自動化只驗證 Chromium；位於
+  `tools/openapi-editor/`，設計細節見 `(internal design doc)`
 
 ## Public surface
 - 靜態網頁（GitHub Pages 託管的 HTML/CSS/JS）
@@ -131,7 +141,10 @@ Pages。
   預覽態不寫 localStorage；UI 常駐「連結本身即包含整份平面圖」告知句）
 
 ## Conventions
-- TypeScript（strict、ESM）
+- TypeScript（strict、ESM）；登記例外兩個：入口頁主題 inline script，以及嵌入
+  `srcdoc` 的 bootstrap（`tools/openapi-editor/preview-bootstrap.js`）——後者以
+  位元組固定、ASCII-only 的 classic JS 撰寫，以 `checkJs` tsconfig 納入
+  typecheck，hash 由 `npm test` 與 `verify:dist` 把關
 - 純前端處理，不依賴任何後端 API
 - 新增工具兩步驟：建立 `tools/<slug>/`（含 `index.html` + `main.ts`，自動被
   build 收錄）＋在 `src/tools.ts` 登記一筆（狀態 `planned` → `available`
@@ -143,19 +156,55 @@ Pages。
   消費樣式）；範本並含 `<meta name="color-scheme">`、換頁白閃防護
   critical style、header 尾端主題切換鈕（`.theme-toggle`）、`main.ts`
   於任何渲染前 `import '../../src/theme.ts'` 並於 `initThemeToggle` 後
-  呼叫 `initThemeSync`、六頁共用 footer 構成
+  呼叫 `initThemeSync`、七頁共用 footer 構成
   （隱私句＋作者／GitHub／授權連結）——以 `tools/_probe/` 為範本
 - 樣式策略：純手寫 CSS、不引入框架，a11y 基線（`:focus-visible`、WCAG AA、
-  `prefers-reduced-motion`）全站適用
+  `prefers-reduced-motion`）全站自家 UI 適用；vendored 第三方 UI 內部見互動
+  工具 a11y 不變量的邊界句
 - a11y 實作細節：「規劃中」工具卡不產生 `<a>`、不可聚焦，狀態以可見文字標籤傳達
 - 工具頁 CPU 密集的「編碼／轉檔運算」採 module Web Worker（worker 可由
   vendored 依賴內建提供，不限自寫 `*.worker.ts`；合成等前處理得留主執行緒）；
-  SharedArrayBuffer 不可用之硬約束見 (internal design doc) Constraints
+  SharedArrayBuffer 不可用之硬約束見 (internal design doc) Constraints；解析不可信、
+  可能被惡意放大（如 YAML alias）的大型規格時，解析、正規化與格式轉換採可
+  `terminate()` 的 module Worker 並設逾時（openapi-editor 為活例；不溯及既有
+  工具的一般 JSON 匯入）
 - 大型第三方 runtime 資產以 npm exact pin 為源，建置期（predev/prebuild
   hook）自 node_modules 複製至 `public/vendor/<name>/`（不進 git），複製
   腳本斷言版本與 pin 同步、verify-dist 斷言產物存在；經 dynamic import／
   Worker 載入之 runtime JS/wasm 資產一律以顯式同源**絕對** URL 載入，
-  禁止依賴套件內建 CDN fallback
+  禁止依賴套件內建 CDN fallback；sandbox 文件內的 vendor 資產須於自檢通過後
+  以 DOM 動態注入（不得為靜態標籤），URL 為主頁執行期以 `src/lib/`
+  `vendorAssetUrl(location.href, …)` 推得的站台完整路徑，並逐條列入該文件
+  CSP——對 opaque origin 文件而言它不同源，所以以完整路徑而非 `'self'` 列
+  source；第三方套件的授權檔隨白名單一併複製（swagger-ui-dist 為 `LICENSE`、
+  `NOTICE`、`swagger-ui-bundle.js.LICENSE.txt`），可執行頁（`.html`）不得
+  複製；安裝期遙測以 `package.json` 設定＋workflow 層 env 雙層關閉
+- **不可信內容隔離**：渲染使用者提供之 Markdown／HTML 的第三方 UI 須遵守以下
+  七點（openapi-editor 為活例）。目的是保護本站 origin 並封住被動外連，不保證
+  零外洩——第三方 UI 的淨化若被繞過、腳本得手，仍可外送規格內容（例如經導航
+  〔回 204／附件〕、WebRTC、`preconnect`，不以此為限），使用者自己以 Ctrl／中鍵
+  點擊時也可能被帶到攻擊者指定的網址；另外，按下外部連結的當下瀏覽器就會先對該
+  主機建立連線。以上為已知殘餘風險：
+  1. 置於 `sandbox` 旗標恰為 `allow-scripts` 的 iframe（禁止
+     `allow-same-origin`／`allow-top-navigation*`／`allow-popups*`／
+     `allow-forms`），優先採 `srcdoc`；iframe 由單一工廠以「`sandbox` →
+     `srcdoc` → listener → append」的順序建立，插入後不得移動
+  2. 被嵌入文件開機前自檢 opaque origin；自檢通過前不得存在任何 vendor
+     標籤——vendor 資產一律由自檢後的 DOM 動態注入，不得寫成靜態標籤
+  3. 嵌入文件的 bootstrap 必須位元組固定，不得字串插值；開機所需的執行期值
+     只經 `init` 訊息傳入，之後的規格與主題更新走 port
+  4. CSP meta 為 head 首元素，`default-src 'none'` 起手；`script-src` 不得含
+     `'unsafe-inline'`／`'unsafe-eval'`／`'unsafe-hashes'`；`connect-src`、
+     `base-uri`、`form-action`、`object-src` 不得放寬到 `'none'` 以外
+  5. 除轉交 port 的那一則 `init`（不含使用者資料）外，訊息只走一次性轉交的
+     `MessageChannel` port；iframe 第二次 `load` 即拆除
+  6. 外部連結由主頁經 scheme 白名單代開，開窗前依序要求使用者啟動有效、主頁
+     焦點在目前的預覽 iframe、通過 1 s 節流；相對與片段連結主頁一律忽略。
+     嵌入文件以 capture `click`（含修飾鍵與 Enter）＋中鍵 `auxclick` 攔截
+     連結啟動，並以 MutationObserver 把全部 `<a>`／`<area>`（含 SVG）的
+     `target` 改寫為 `_blank`——`<base target>` 只作縱深防禦
+  7. 產品程式碼不得有任何可觸及的「關 CSP／放寬 sandbox」路徑或測試模式開關；
+     陽性對照與變異測試只存在於 e2e harness
 - 非執行型小型第三方靜態資產（字型／圖片／資料，約數十 KB 級）可直接
   簽入工具目錄：須附授權聲明檔、來源版本＋再生工序記錄（provenance），
   並列入 README 第三方元件段；以 HTML/CSS 同源相對參照載入、由 Vite
@@ -173,7 +222,9 @@ Pages。
   媒體之替代呈現（poster 等靜態代表畫面）須繼承等效文字——canvas 頂替
   `<img>` 時以 role=img＋aria-label 比照對應 alt，不得因元素替換而遺失；
   畫布自由拖移之鍵盤等效＝單一 roving Tab 停點＋方向鍵步進（1 cm，Shift
-  十倍）＋清單數值輸入雙路徑，播報含新座標；拖移為模態，Esc 取消回原位
+  十倍）＋清單數值輸入雙路徑，播報含新座標；拖移為模態，Esc 取消回原位；
+  邊界：vendored 第三方 UI 內部不在本契約範圍，本專案負責其 iframe `title`、
+  焦點可進出、iframe 文件的 reduced-motion 覆寫
 - 可編輯項目清單 a11y 不變量：批次／狀態切換操作須經常駐 live region
   播報；項目刪除採非破壞性切換（焦點不遷移）；裝飾性縮圖 aria-hidden、
   項目身分承載於控件 accessible name；含值控件（spinbutton／textbox 等）
@@ -189,16 +240,21 @@ Pages。
   statusline-builder 主設定 key 沿用舊冒號形狀
   `clientkit:statusline-builder:config`（形狀例外，新 key 勿仿效）。同帳號 GitHub
   Pages 各 repo 共享同一 origin 的 localStorage 配額與命名空間，讀取端一律視為
-  不可信輸入（room-layout-planner 四條載入路徑皆走 `parsePlan` 白名單）
+  不可信輸入（room-layout-planner 四條載入路徑皆走 `parsePlan` 白名單）。
+  大份使用者內容的草稿以 openapi-editor 為例：自設上限（1,000,000 UTF-16 code
+  unit）、超限或寫入失敗時刪除舊值以免還原到過期版本、常駐告知與同網域其他
+  頁面共用儲存；開機哨兵（上次渲染未完成）獨立成小 key
 - 不公開的目錄或檔（含 import 自私有目錄的 spike 腳本）以 `.gitattributes`
   `export-ignore` 宣告；只有會被匯出文字引用、且不與產品字串同名的目錄才另加
   進發佈腳本 `INTERNAL_ROOTS`；`git archive` 為公開子集唯一事實來源（僅私有
   repo 適用）
-- 互動工具關鍵節點以 `data-testid` 提供 e2e 穩定錨點，e2e selector
-  一律走錨點、不依賴 DOM 結構路徑；e2e 斷言亦**不得依賴 i18n 可見
+- 互動工具關鍵節點以 `data-testid`（或穩定的 `id`）提供 e2e 穩定錨點，e2e
+  selector 一律走錨點、不依賴 DOM 結構路徑；e2e 斷言亦**不得依賴 i18n 可見
   文字**，位置／序數類斷言走 `data-*` 序數屬性（如 `data-row-index`）。
   此慣例為 sprint 09 新增（statusline-builder e2e 案例集為現行活例）；
-  每支 `scripts/e2e-*.mjs` 各自的 `CASES` 陣列為該工具案數的事實來源
+  每支 e2e 入口腳本（`package.json` `test:e2e` 串接者）的 `CASES` 陣列為該工具
+  案數的事實來源。例外：vendored 第三方 DOM 不加錨點，改以 bridge 訊息＋CDP
+  子 frame 查詢斷言；不走 i18n 的固定文字（如嵌入文件的自檢訊息）可直接比對
 - repo 以 `.gitattributes` `* text=auto` 為 EOL 基線；byte-exact
   fixtures（golden、二進位測試輸入）須顯式 `-text`／`binary` 豁免，
   新增此類檔案時同步補規則。此慣例為 sprint 10 新增
@@ -229,8 +285,8 @@ Pages。
 入口頁骨架已完成（Vite MPA 架構、工具清單注入機制、a11y 基線）。部署由
 公開鏡像 ClientKit 承擔（私有 Free 不發佈 Pages）。
 apng-to-gif、gif-editor、video-converter、statusline-builder、
-room-layout-planner 五工具皆已可用；
-PRD 四大工具目標完成，statusline-builder 已上線（Claude Code statusline 設定
+room-layout-planner、openapi-editor 六工具皆已可用；
+PRD 六項工具目標皆有對應工具，statusline-builder 已上線（Claude Code statusline 設定
 產生器；segment schema 基準版與人工重核註記見 README）。
 video-converter 之「上線」宣告以 GPL 授權聲明落地（README License 段）
 為前置。
@@ -333,3 +389,15 @@ fail-closed），`deploy.yml` 兩 repo 同一份、job 以 repository 條件只�
 ClientKit 側執行。2026-09-23 首次快照發佈（私有 `origin/main` `5cc5ded` →
 ClientKit `main`），**Pages 已上線**：`https://alan60910.github.io/ClientKit/`
 （專案路徑區分大小寫，小寫 `/clientkit/` 為 404）。
+
+sprint 19（OpenAPI／Swagger 編輯預覽器）已完成第六個工具，也是首個渲染不可信
+內容的工具：CodeMirror 6 編輯器、可中止的解析／正規化／轉換 Worker、`srcdoc`
+sandbox iframe 內的 vendored Swagger UI 5.34.1（隔離規則見 Conventions）、
+YAML↔JSON 下載與本機草稿。解析結果以官方 Swagger UI 實測的 golden 對照，刻意
+保留的差異列於 `PLAN.md`。上限：輸入 4,000,000、預覽 16,000,000 UTF-16 code
+unit，超過 200,000 關閉語法高亮。`vendorAssetUrl` 由 video-converter 搬到
+`src/lib/`；`verify:dist` 新增預覽 CSP hash、vendor 白名單與體積、本工具 JS
+體積斷言，`nerd`／`woff2` 掃描照樣涵蓋 vendor 目錄；e2e 新增第三支，15 案，以
+假伺服器攔截全部對外連線並附陽性對照。**已知限制**：約 0.5 Mbps 以下網路無法
+載入預覽（編輯與下載不受影響）、接近上限的規格在低記憶體裝置未實測、自動化只
+驗證 Chromium。

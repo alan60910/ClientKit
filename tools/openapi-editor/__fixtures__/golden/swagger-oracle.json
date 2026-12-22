@@ -1,0 +1,1817 @@
+{
+  "$comment": [
+    "M1 golden（sprint 19 T1.1／T1.2）。產生方式：私有 oracle 腳本（headless Edge 跑 Swagger UI，不隨發佈）。",
+    "swagger.value＝Swagger UI specActions.parseToJson(原文) 後 specSelectors.specJson().toJS() 的結果；非 JSON 值以 {\"$\":\"NaN|Infinity|-Infinity|-0|Date|BigInt|Uint8Array\"} 標記。",
+    "swagger.ok=false＝Swagger UI 對原文報解析錯誤（不顯示文件），本工具應判為非 ok 分類。expectOutcome＝分類案例的期望 ParseOutcome。",
+    "depth＝各 N（巢狀容器數，根算 1）的結果；首渲送的是 JSON 文字，故 normalize 的上限依 obj-json／arr-json／wrapped-json 三列定案。",
+    "refs＝同一 mapping anchor 被引用 N 次（輸入 \"e: &e {d: x}\\nk:\\n\" + \"  - *e\\n\" × N）：Swagger 成功且值 ≡ 完整展開；只存 JSON.stringify(值) 的長度與 sha256。",
+    "knownDivergence＝已知、刻意保留的差異（ourOutcome＝本工具的期望分類；ourValue＝本工具 specJson 的期望值（值差時才有）；swagger 欄仍是 Swagger 的實際結果）。",
+    "2026-12-14 首版 101 案；2026-12-15 重跑 oracle 追加 anchor／alias 案例（附加在後，既有 101 案不變）與 refs 表；同日修復批再追加 6 個 U10 殘餘案例（附加在後，既有 118 案不變）。"
+  ],
+  "generatedWith": {
+    "browser": "Edg/159.0.4402.55",
+    "swaggerUi": "5.34.1",
+    "yaml": "2.9.1",
+    "date": "2026-12-15"
+  },
+  "depth": {
+    "obj-json": {
+      "97": "ok",
+      "98": "ok",
+      "99": "nesting exceeded maxDepth (100)",
+      "100": "nesting exceeded maxDepth (100)",
+      "101": "nesting exceeded maxDepth (100)",
+      "102": "nesting exceeded maxDepth (100)"
+    },
+    "arr-json": {
+      "97": "ok",
+      "98": "ok",
+      "99": "nesting exceeded maxDepth (100)",
+      "100": "nesting exceeded maxDepth (100)",
+      "101": "nesting exceeded maxDepth (100)",
+      "102": "nesting exceeded maxDepth (100)"
+    },
+    "obj-yaml": {
+      "97": "ok",
+      "98": "ok",
+      "99": "ok",
+      "100": "nesting exceeded maxDepth (100) @line 100",
+      "101": "nesting exceeded maxDepth (100) @line 100",
+      "102": "nesting exceeded maxDepth (100) @line 100"
+    },
+    "arr-yaml": {
+      "97": "ok",
+      "98": "ok",
+      "99": "nesting exceeded maxDepth (100) @line 99",
+      "100": "nesting exceeded maxDepth (100) @line 100",
+      "101": "nesting exceeded maxDepth (100) @line 101",
+      "102": "nesting exceeded maxDepth (100) @line 101"
+    },
+    "wrapped-json": {
+      "97": "ok",
+      "98": "ok",
+      "99": "nesting exceeded maxDepth (100)",
+      "100": "nesting exceeded maxDepth (100)",
+      "101": "nesting exceeded maxDepth (100)",
+      "102": "nesting exceeded maxDepth (100)"
+    }
+  },
+  "refs": {
+    "1000": {
+      "ok": true,
+      "length": 10021,
+      "sha256": "db87e3b160520d14992717d5386670f11c73767aeec436fa22abd937278980da"
+    },
+    "10000": {
+      "ok": true,
+      "length": 100021,
+      "sha256": "1ebfe56b1ede820fae024b4d5a40c66813f252362fcfe3087cc81e13d0e2d02d"
+    }
+  },
+  "cases": [
+    {
+      "name": "s4-bool11",
+      "text": "a: yes\nb: no\nc: on\nd: off\ne: y\nf: n\ng: True\nh: TRUE\ni: Yes\nj: NO\nk: false\nl: Off\nm: ~\nn: null\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "a": "yes",
+          "b": "no",
+          "c": "on",
+          "d": "off",
+          "e": "y",
+          "f": "n",
+          "g": true,
+          "h": true,
+          "i": "Yes",
+          "j": "NO",
+          "k": false,
+          "l": "Off",
+          "m": null,
+          "n": null
+        }
+      }
+    },
+    {
+      "name": "s4-dupkey",
+      "text": "a: 1\nb: 2\na: 3\n",
+      "swagger": {
+        "ok": false,
+        "error": "duplicated mapping key @line 3"
+      }
+    },
+    {
+      "name": "s4-merge",
+      "text": "base: &base\n  a: 1\n  b: 2\nchild:\n  <<: *base\n  b: 3\n  c: 4\nlist:\n  <<: [*base, {z: 9}]\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "base": {
+            "a": 1,
+            "b": 2
+          },
+          "child": {
+            "<<": {
+              "a": 1,
+              "b": 2
+            },
+            "b": 3,
+            "c": 4
+          },
+          "list": {
+            "<<": [
+              {
+                "a": 1,
+                "b": 2
+              },
+              {
+                "z": 9
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "s4-numbers",
+      "text": "octal_legacy: 0755\noctal_new: 0o755\nunderscore: 1_000\nhex: 0x1F\ninf: .inf\nneginf: -.inf\nnan: .nan\nplus: +12\nfloat: 1.50\nexp: 1e3\nleading_zero_float: 007.5\nsexagesimal: 1:30\nbin: 0b101\ndot: 1.\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "octal_legacy": 755,
+          "octal_new": 493,
+          "underscore": "1_000",
+          "hex": 31,
+          "inf": {
+            "$": "Infinity"
+          },
+          "neginf": {
+            "$": "-Infinity"
+          },
+          "nan": {
+            "$": "NaN"
+          },
+          "plus": 12,
+          "float": 1.5,
+          "exp": 1000,
+          "leading_zero_float": 7.5,
+          "sexagesimal": "1:30",
+          "bin": 5,
+          "dot": 1
+        }
+      }
+    },
+    {
+      "name": "s4-openapi3",
+      "text": "openapi: 3.0\ninfo:\n  version: 1.0\n  title: t\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "openapi": 3,
+          "info": {
+            "version": 1,
+            "title": "t"
+          }
+        }
+      }
+    },
+    {
+      "name": "s4-openapi301",
+      "text": "openapi: 3.0.0\ninfo:\n  version: 1.0.0\n  title: t\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "openapi": "3.0.0",
+          "info": {
+            "version": "1.0.0",
+            "title": "t"
+          }
+        }
+      }
+    },
+    {
+      "name": "s4-swagger2",
+      "text": "swagger: 2.0\ninfo:\n  version: 1.0\n  title: t\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "swagger": 2,
+          "info": {
+            "version": 1,
+            "title": "t"
+          }
+        }
+      }
+    },
+    {
+      "name": "s4-timestamps",
+      "text": "date: 2026-11-13\ndatetime: 2026-11-13T10:00:00Z\nspace: 2026-11-13 10:00:00\nquoted: '2026-11-13'\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "date": "2026-11-13",
+          "datetime": "2026-11-13T10:00:00Z",
+          "space": "2026-11-13 10:00:00",
+          "quoted": "2026-11-13"
+        }
+      }
+    },
+    {
+      "name": "scalar-000",
+      "text": "v: 0b101\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 5
+        }
+      }
+    },
+    {
+      "name": "scalar-001",
+      "text": "v: -0b101\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": -5
+        }
+      }
+    },
+    {
+      "name": "scalar-002",
+      "text": "v: +0b101\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 5
+        }
+      }
+    },
+    {
+      "name": "scalar-003",
+      "text": "v: 0b1_01\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "0b1_01"
+        }
+      }
+    },
+    {
+      "name": "scalar-004",
+      "text": "v: 0B101\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "0B101"
+        }
+      }
+    },
+    {
+      "name": "scalar-005",
+      "text": "v: 0b102\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "0b102"
+        }
+      }
+    },
+    {
+      "name": "scalar-006",
+      "text": "v: 0b\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "0b"
+        }
+      }
+    },
+    {
+      "name": "scalar-007",
+      "text": "v: 0b0\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 0
+        }
+      }
+    },
+    {
+      "name": "scalar-008",
+      "text": "v: 0x1F\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 31
+        }
+      }
+    },
+    {
+      "name": "scalar-009",
+      "text": "v: -0x1F\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": -31
+        }
+      }
+    },
+    {
+      "name": "scalar-010",
+      "text": "v: +0x1F\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 31
+        }
+      }
+    },
+    {
+      "name": "scalar-011",
+      "text": "v: 0x1_F\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "0x1_F"
+        }
+      }
+    },
+    {
+      "name": "scalar-012",
+      "text": "v: 0X1F\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "0X1F"
+        }
+      }
+    },
+    {
+      "name": "scalar-013",
+      "text": "v: 0o17\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 15
+        }
+      }
+    },
+    {
+      "name": "scalar-014",
+      "text": "v: -0o17\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": -15
+        }
+      }
+    },
+    {
+      "name": "scalar-015",
+      "text": "v: +0o17\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 15
+        }
+      }
+    },
+    {
+      "name": "scalar-016",
+      "text": "v: 0O17\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "0O17"
+        }
+      }
+    },
+    {
+      "name": "scalar-017",
+      "text": "v: 0755\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 755
+        }
+      }
+    },
+    {
+      "name": "scalar-018",
+      "text": "v: -0755\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": -755
+        }
+      }
+    },
+    {
+      "name": "scalar-019",
+      "text": "v: +0755\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 755
+        }
+      }
+    },
+    {
+      "name": "scalar-020",
+      "text": "v: 08\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 8
+        }
+      }
+    },
+    {
+      "name": "scalar-021",
+      "text": "v: 09\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 9
+        }
+      }
+    },
+    {
+      "name": "scalar-022",
+      "text": "v: -0\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 0
+        }
+      }
+    },
+    {
+      "name": "scalar-023",
+      "text": "v: +0\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 0
+        }
+      }
+    },
+    {
+      "name": "scalar-024",
+      "text": "v: 0.\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 0
+        }
+      }
+    },
+    {
+      "name": "scalar-025",
+      "text": "v: +.5\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "+.5"
+        }
+      }
+    },
+    {
+      "name": "scalar-026",
+      "text": "v: .5\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 0.5
+        }
+      }
+    },
+    {
+      "name": "scalar-027",
+      "text": "v: -.5\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "-.5"
+        }
+      }
+    },
+    {
+      "name": "scalar-028",
+      "text": "v: 1e+3\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 1000
+        }
+      }
+    },
+    {
+      "name": "scalar-029",
+      "text": "v: 1E3\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 1000
+        }
+      }
+    },
+    {
+      "name": "scalar-030",
+      "text": "v: 12e03\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 12000
+        }
+      }
+    },
+    {
+      "name": "scalar-031",
+      "text": "v: 1e400\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "1e400"
+        }
+      }
+    },
+    {
+      "name": "scalar-032",
+      "text": "v: -1e400\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "-1e400"
+        }
+      }
+    },
+    {
+      "name": "scalar-033",
+      "text": "v: 1_000.5\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "1_000.5"
+        }
+      }
+    },
+    {
+      "name": "scalar-034",
+      "text": "v: .inf\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": {
+            "$": "Infinity"
+          }
+        }
+      }
+    },
+    {
+      "name": "scalar-035",
+      "text": "v: +.inf\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": {
+            "$": "Infinity"
+          }
+        }
+      }
+    },
+    {
+      "name": "scalar-036",
+      "text": "v: -.inf\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": {
+            "$": "-Infinity"
+          }
+        }
+      }
+    },
+    {
+      "name": "scalar-037",
+      "text": "v: .Inf\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": {
+            "$": "Infinity"
+          }
+        }
+      }
+    },
+    {
+      "name": "scalar-038",
+      "text": "v: .INF\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": {
+            "$": "Infinity"
+          }
+        }
+      }
+    },
+    {
+      "name": "scalar-039",
+      "text": "v: .nan\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": {
+            "$": "NaN"
+          }
+        }
+      }
+    },
+    {
+      "name": "scalar-040",
+      "text": "v: .NaN\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": {
+            "$": "NaN"
+          }
+        }
+      }
+    },
+    {
+      "name": "scalar-041",
+      "text": "v: .NAN\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": {
+            "$": "NaN"
+          }
+        }
+      }
+    },
+    {
+      "name": "scalar-042",
+      "text": "v: inf\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "inf"
+        }
+      }
+    },
+    {
+      "name": "scalar-043",
+      "text": "v: nan\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "nan"
+        }
+      }
+    },
+    {
+      "name": "scalar-044",
+      "text": "v: 9007199254740991\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 9007199254740991
+        }
+      }
+    },
+    {
+      "name": "scalar-045",
+      "text": "v: 9007199254740992\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 9007199254740992
+        }
+      }
+    },
+    {
+      "name": "scalar-046",
+      "text": "v: 9007199254740993\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 9007199254740992
+        }
+      }
+    },
+    {
+      "name": "scalar-047",
+      "text": "v: -9007199254740993\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": -9007199254740992
+        }
+      }
+    },
+    {
+      "name": "scalar-048",
+      "text": "v: 9223372036854775807\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 9223372036854776000
+        }
+      }
+    },
+    {
+      "name": "scalar-049",
+      "text": "v: -9223372036854775808\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": -9223372036854776000
+        }
+      }
+    },
+    {
+      "name": "scalar-050",
+      "text": "v: 0x7FFFFFFFFFFFFFFF\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 9223372036854776000
+        }
+      }
+    },
+    {
+      "name": "scalar-051",
+      "text": "v: 123456789012345678901234567890\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 1.2345678901234568e+29
+        }
+      }
+    },
+    {
+      "name": "scalar-052",
+      "text": "v: 1.0\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 1
+        }
+      }
+    },
+    {
+      "name": "scalar-053",
+      "text": "v: 2.0\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 2
+        }
+      }
+    },
+    {
+      "name": "scalar-054",
+      "text": "v: 3.0\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 3
+        }
+      }
+    },
+    {
+      "name": "scalar-055",
+      "text": "v: 3.1\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 3.1
+        }
+      }
+    },
+    {
+      "name": "scalar-056",
+      "text": "v: 3.1.0\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "3.1.0"
+        }
+      }
+    },
+    {
+      "name": "scalar-057",
+      "text": "v: ~\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": null
+        }
+      }
+    },
+    {
+      "name": "scalar-058",
+      "text": "v: null\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": null
+        }
+      }
+    },
+    {
+      "name": "scalar-059",
+      "text": "v: Null\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": null
+        }
+      }
+    },
+    {
+      "name": "scalar-060",
+      "text": "v: NULL\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": null
+        }
+      }
+    },
+    {
+      "name": "scalar-061",
+      "text": "v: true\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": true
+        }
+      }
+    },
+    {
+      "name": "scalar-062",
+      "text": "v: True\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": true
+        }
+      }
+    },
+    {
+      "name": "scalar-063",
+      "text": "v: TRUE\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": true
+        }
+      }
+    },
+    {
+      "name": "scalar-064",
+      "text": "v: false\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": false
+        }
+      }
+    },
+    {
+      "name": "scalar-065",
+      "text": "v: yes\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "yes"
+        }
+      }
+    },
+    {
+      "name": "scalar-066",
+      "text": "v: no\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "no"
+        }
+      }
+    },
+    {
+      "name": "scalar-067",
+      "text": "v: on\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "on"
+        }
+      }
+    },
+    {
+      "name": "scalar-068",
+      "text": "v: off\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "off"
+        }
+      }
+    },
+    {
+      "name": "scalar-069",
+      "text": "v: y\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "y"
+        }
+      }
+    },
+    {
+      "name": "scalar-070",
+      "text": "v: n\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "n"
+        }
+      }
+    },
+    {
+      "name": "scalar-071",
+      "text": "v: 2001-12-14\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "2001-12-14"
+        }
+      }
+    },
+    {
+      "name": "scalar-072",
+      "text": "v: 2001-12-14t21:59:43.10-05:00\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "2001-12-14t21:59:43.10-05:00"
+        }
+      }
+    },
+    {
+      "name": "scalar-073",
+      "text": "v: 1:30\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "1:30"
+        }
+      }
+    },
+    {
+      "name": "scalar-074",
+      "text": "v: !!int \"5\"\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 5
+        }
+      }
+    },
+    {
+      "name": "scalar-075",
+      "text": "v: !!str 5\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": "5"
+        }
+      }
+    },
+    {
+      "name": "scalar-076",
+      "text": "v: !!float 1\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": 1
+        }
+      }
+    },
+    {
+      "name": "scalar-077",
+      "text": "v: !!binary aGk=\n",
+      "swagger": {
+        "ok": false,
+        "error": "unknown tag !<tag:yaml.org,2002:binary>"
+      }
+    },
+    {
+      "name": "scalar-078",
+      "text": "v: !!timestamp 2001-12-14\n",
+      "swagger": {
+        "ok": false,
+        "error": "unknown tag !<tag:yaml.org,2002:timestamp>"
+      }
+    },
+    {
+      "name": "key-proto",
+      "text": "__proto__: {polluted: true}\nconstructor: 1\ntoString: 2\nhasOwnProperty: 3\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "toString": 2,
+          "hasOwnProperty": 3
+        }
+      }
+    },
+    {
+      "name": "key-proto-json",
+      "text": "{\"__proto__\": {\"polluted\": true}, \"constructor\": 1}\n",
+      "swagger": {
+        "ok": true,
+        "value": {}
+      }
+    },
+    {
+      "name": "merge-proto",
+      "text": "base: &b {__proto__: {x: 1}, y: 2}\nm:\n  <<: *b\n  z: 3\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "base": {
+            "y": 2
+          },
+          "m": {
+            "<<": {
+              "y": 2
+            },
+            "z": 3
+          }
+        }
+      }
+    },
+    {
+      "name": "merge-list",
+      "text": "a: &a {p: 1}\nb: &b {q: 2}\nc:\n  <<: [*a, *b]\n  r: 3\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "a": {
+            "p": 1
+          },
+          "b": {
+            "q": 2
+          },
+          "c": {
+            "<<": [
+              {
+                "p": 1
+              },
+              {
+                "q": 2
+              }
+            ],
+            "r": 3
+          }
+        }
+      }
+    },
+    {
+      "name": "self-anchor",
+      "text": "a: &x\n  b: *x\n",
+      "swagger": {
+        "ok": false,
+        "error": "parse failed without parser error (spec unchanged)"
+      }
+    },
+    {
+      "name": "dup-key-json",
+      "text": "{\"a\": 1, \"a\": 2}\n",
+      "swagger": {
+        "ok": false,
+        "error": "duplicated mapping key"
+      }
+    },
+    {
+      "name": "flow-top",
+      "text": "{openapi: 3.0.0, info: {title: t, version: \"1\"}, paths: {}}\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "openapi": "3.0.0",
+          "info": {
+            "title": "t",
+            "version": "1"
+          },
+          "paths": {}
+        }
+      }
+    },
+    {
+      "name": "multi-doc",
+      "text": "a: 1\n---\nb: 2\n",
+      "expectOutcome": "multi-document"
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "expectOutcome": "empty"
+    },
+    {
+      "name": "comment-only",
+      "text": "# hi\n",
+      "expectOutcome": "empty"
+    },
+    {
+      "name": "scalar-top",
+      "text": "hello\n",
+      "expectOutcome": "not-object"
+    },
+    {
+      "name": "array-top",
+      "text": "- 1\n- 2\n",
+      "expectOutcome": "not-object"
+    },
+    {
+      "name": "openapi-3.0-unquoted",
+      "text": "openapi: 3.0\ninfo: {title: t, version: \"1\"}\npaths: {}\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "openapi": 3,
+          "info": {
+            "title": "t",
+            "version": "1"
+          },
+          "paths": {}
+        }
+      }
+    },
+    {
+      "name": "swagger-2.0-unquoted",
+      "text": "swagger: 2.0\ninfo: {title: t, version: \"1\"}\npaths: {}\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "swagger": 2,
+          "info": {
+            "title": "t",
+            "version": "1"
+          },
+          "paths": {}
+        }
+      }
+    },
+    {
+      "name": "alias-redef-scalar",
+      "text": "a: &x 1\nb: *x\nc: &x 2\nd: *x\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "a": 1,
+          "b": 1,
+          "c": 2,
+          "d": 2
+        }
+      }
+    },
+    {
+      "name": "alias-redef-collection",
+      "text": "a: &x {p: 1}\nb: *x\nc: &x [1, 2]\nd: *x\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "a": {
+            "p": 1
+          },
+          "b": {
+            "p": 1
+          },
+          "c": [
+            1,
+            2
+          ],
+          "d": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "name": "alias-redef-inside-flow",
+      "text": "a: &x {p: 1}\nb: *x\nc: &x [&x 1, *x]\nd: *x\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "a": {
+            "p": 1
+          },
+          "b": {
+            "p": 1
+          },
+          "c": [
+            1,
+            1
+          ],
+          "d": [
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "alias-redef-inside-block",
+      "text": "c: &x\n  p: &x 1\n  q: *x\nd: *x\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "c": {
+            "p": 1,
+            "q": 1
+          },
+          "d": {
+            "p": 1,
+            "q": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "alias-redef-inside-seq",
+      "text": "c: &x\n  - &x 1\n  - *x\nd: *x\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "c": [
+            1,
+            1
+          ],
+          "d": [
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "alias-redef-inside-nested",
+      "text": "a: &x [&x [&x 1, *x], *x]\nb: *x\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "a": [
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          "b": [
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "alias-key-scalar",
+      "text": "a: &k foo\n*k : 1\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "a": "foo",
+          "foo": 1
+        }
+      }
+    },
+    {
+      "name": "alias-key-dup",
+      "text": "a: &k a\n*k : 1\n",
+      "swagger": {
+        "ok": false,
+        "error": "duplicated mapping key @line 2"
+      }
+    },
+    {
+      "name": "alias-key-seq",
+      "text": "a: &k [1, 2]\n*k : 1\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "a": [
+            1,
+            2
+          ],
+          "1,2": 1
+        }
+      },
+      "knownDivergence": {
+        "ourOutcome": "syntax-error",
+        "note": "js-yaml 把集合鍵 String() 成 \"1,2\"；本工具不支援集合當鍵（保守拒絕，parse.ts 檔頭）"
+      }
+    },
+    {
+      "name": "alias-key-map",
+      "text": "a: &k {p: 1}\n*k : 1\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "a": {
+            "p": 1
+          },
+          "[object Object]": 1
+        }
+      },
+      "knownDivergence": {
+        "ourOutcome": "syntax-error",
+        "note": "js-yaml 把物件鍵字串化成 \"[object Object]\"；本工具不支援集合當鍵（保守拒絕，parse.ts 檔頭）"
+      }
+    },
+    {
+      "name": "anchor-null-key",
+      "text": "a: 1\n&k ~: 2\nb: *k\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "a": 1,
+          "null": 2,
+          "b": null
+        }
+      }
+    },
+    {
+      "name": "anchor-null-key-first",
+      "text": "&k ~: 1\nb: *k\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "null": 1,
+          "b": null
+        }
+      }
+    },
+    {
+      "name": "alias-undefined",
+      "text": "a: *nope\n",
+      "swagger": {
+        "ok": false,
+        "error": "unidentified alias \"nope\""
+      }
+    },
+    {
+      "name": "alias-forward",
+      "text": "a: *x\nb: &x 1\n",
+      "swagger": {
+        "ok": false,
+        "error": "unidentified alias \"x\""
+      }
+    },
+    {
+      "name": "cycle-seq",
+      "text": "a: &x [*x]\n",
+      "swagger": {
+        "ok": false,
+        "error": "parse failed without parser error (spec unchanged)"
+      },
+      "knownDivergence": {
+        "ourOutcome": "normalize-rejected",
+        "note": "自參照 anchor：Swagger 不報 parser 錯誤、spec 不變（不顯示）；本工具由 normalize 以循環拒絕"
+      }
+    },
+    {
+      "name": "cycle-nested",
+      "text": "a: &x\n  b:\n    - c: *x\n",
+      "swagger": {
+        "ok": false,
+        "error": "parse failed without parser error (spec unchanged)"
+      },
+      "knownDivergence": {
+        "ourOutcome": "normalize-rejected",
+        "note": "自參照 anchor：Swagger 不報 parser 錯誤、spec 不變（不顯示）；本工具由 normalize 以循環拒絕"
+      }
+    },
+    {
+      "name": "alias-refs-100",
+      "text": "e: &e {d: x}\nk:\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n  - *e\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "e": {
+            "d": "x"
+          },
+          "k": [
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            },
+            {
+              "d": "x"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "strict-quoted-continuation",
+      "text": "info:\n  description: \"line one\n  line two\"\n  title: t\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "info": {
+            "description": "line one line two",
+            "title": "t"
+          }
+        }
+      },
+      "knownDivergence": {
+        "ourOutcome": "syntax-error",
+        "note": "引號字串跨行、續行縮排不多於鍵：js-yaml 接受（折成單一空白）；yaml MISSING_CHAR。較嚴、fail-safe（不會畫錯）"
+      }
+    },
+    {
+      "name": "strict-flow-content-indent",
+      "text": "a:\n  tags: [\n  x,\n  y\n  ]\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "a": {
+            "tags": [
+              "x",
+              "y"
+            ]
+          }
+        }
+      },
+      "knownDivergence": {
+        "ourOutcome": "syntax-error",
+        "note": "多行 flow 集合內容行縮排不多於父鍵：js-yaml 接受；yaml BAD_INDENT。較嚴、fail-safe"
+      }
+    },
+    {
+      "name": "strict-doc-start-inline",
+      "text": "--- a: 1\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "a": 1
+        }
+      },
+      "knownDivergence": {
+        "ourOutcome": "syntax-error",
+        "note": "`--- a: 1`（block 集合與 --- 同行）：js-yaml 接受；yaml MISSING_CHAR。較嚴、fail-safe"
+      }
+    },
+    {
+      "name": "strict-implicit-key-1025",
+      "text": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk: 1\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": 1
+        }
+      },
+      "knownDivergence": {
+        "ourOutcome": "syntax-error",
+        "note": "超過 1024 字元的 implicit key：js-yaml 接受；yaml KEY_OVER_1024_CHARS（YAML 1.2 規格上限）。較嚴、fail-safe"
+      }
+    },
+    {
+      "name": "tag-bare-bang",
+      "text": "v: !\n",
+      "swagger": {
+        "ok": true,
+        "value": {
+          "v": null
+        }
+      },
+      "knownDivergence": {
+        "ourOutcome": "object-unknown-version",
+        "ourValue": {
+          "v": ""
+        },
+        "note": "`v: !`：js-yaml 得 null，本工具得 \"\"（yaml 把 non-specific 標籤 `!` 的純量一律當字串）"
+      }
+    },
+    {
+      "name": "json-line-comment",
+      "text": "{\n  // comment\n  \"openapi\": \"3.0.0\"\n}\n",
+      "swagger": {
+        "ok": false,
+        "error": "missed comma between flow collection entries @line 3"
+      },
+      "knownDivergence": {
+        "ourOutcome": "object-unknown-version",
+        "note": "`//` 註解的 JSON：js-yaml 報 \"missed comma\"；本工具嚴格 JSON 失敗後由 yaml 讀成 flow mapping（鍵為 `// comment \"openapi\"`），無版本欄位"
+      }
+    }
+  ]
+}

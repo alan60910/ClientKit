@@ -50,8 +50,8 @@ describe('tools integration (real data)', () => {
     // number must be bumped by hand every time a tool flips to 'available',
     // so the test acts as a tripwire against silently forgetting the flip.
     // apng-to-gif + gif-editor + video-converter + statusline-builder +
-    // room-layout-planner => 5 (was 4 before room-layout-planner went
-    // available in sprint 16).
-    expect(linkCount).toBe(5)
+    // room-layout-planner + openapi-editor => 6 (was 5 before openapi-editor
+    // went available in sprint 19).
+    expect(linkCount).toBe(6)
   })
 })

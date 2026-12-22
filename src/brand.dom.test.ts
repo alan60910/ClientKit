@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * T1.1（(internal design doc) §D4「殘留檢查」列、
- * §Verification (f)）：資料驅動品牌測試——7 個 `index.html`（repo 根＋六個
+ * §Verification (f)）：資料驅動品牌測試——8 個 `index.html`（repo 根＋七個
  * `tools/<slug>/index.html`，含 `_probe` 範本）的 `<title>`／`<h1>`／返回
  * 連結／footer 說明句／footer LICENSE 連結皆為 ClientKit 品牌，且去除 HTML
  * 註解與 `<script>` 內容後的可見文字（含 `<template>` 內容）與所有屬性值
@@ -40,6 +40,7 @@ const TOOL_SLUGS = [
   'video-converter',
   'statusline-builder',
   'room-layout-planner',
+  'openapi-editor',
   '_probe',
 ] as const
 
@@ -82,9 +83,9 @@ function collectVisible(node: Node, texts: string[], attrs: string[]): void {
   for (const child of Array.from(node.childNodes)) collectVisible(child, texts, attrs)
 }
 
-describe('品牌：7 個 index.html 的資料驅動斷言', () => {
-  it('頁面清單恰為 7 個（根＋六個工具頁）', () => {
-    expect(PAGES).toHaveLength(7)
+describe('品牌：8 個 index.html 的資料驅動斷言', () => {
+  it('頁面清單恰為 8 個（根＋七個工具頁）', () => {
+    expect(PAGES).toHaveLength(8)
   })
 
   describe.each(PAGES)('$rel', ({ rel, isRoot }) => {
@@ -149,7 +150,7 @@ function extractInlineScripts(doc: Document): string[] {
 /** 擷取 `localStorage.getItem('…')`／`localStorage.setItem('…', …)` 的字面 key（單／雙引號皆可）。 */
 const LOCAL_STORAGE_CALL = /localStorage\.(?:getItem|setItem)\(\s*(['"])((?:(?!\1).)*)\1/g
 
-describe('🟡-9：7 頁 FOUC inline script 的 localStorage key 守護', () => {
+describe('🟡-9：8 頁 FOUC inline script 的 localStorage key 守護', () => {
   describe.each(PAGES)('$rel', ({ rel }) => {
     const doc = parsePage(rel)
     const scriptText = extractInlineScripts(doc).join('\n')

@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# sprint 19：swagger-ui-dist 的 transitive `@scarf/scarf` 會在安裝期送遙測。
+# 與 package.json `scarfSettings.enabled: false` 雙層關閉；workflow 層級一次涵蓋
+# windows-test 與 build 兩個跑 `npm ci` 的 job（`npm test` 斷言本字面存在）。
+env:
+  SCARF_ANALYTICS: 'false'
+
 concurrency:
   group: pages
   cancel-in-progress: false

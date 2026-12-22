@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { vendorAssetUrl } from './asset-url.js'
+import { vendorAssetUrl } from '../../src/lib/vendor-asset-url.js'
 import {
   EXEC_EXCEPTION_RET,
   FfmpegCancelledError,

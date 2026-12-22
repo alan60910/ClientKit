@@ -1,0 +1,11 @@
+openapi: 3.1.0
+info:
+  title: Lantern Shelf API 📚
+  version: 0.1.0
+paths:
+  /torches:
+    get:
+      summary: List torches 🔦 and shelves
+      responses:
+        '200':
+          description: OK

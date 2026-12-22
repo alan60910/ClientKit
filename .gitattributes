@@ -13,6 +13,16 @@ tools/statusline-builder/__golden__/** -text
 # statusline stdin fixtures 為逐行 byte-exact 讀取契約：入庫與 checkout 皆固定 LF
 *.jsonl eol=lf
 
+# openapi-editor fixtures（sprint 19）：文字 fixture 入庫與 checkout 皆固定 LF，
+# 測試以位元組比對行欄位移；byte-exact 輸入（BOM／CRLF／非 UTF-8）另以 -text 標記
+tools/openapi-editor/__fixtures__/** text eol=lf
+# 閘口輸入 fixture（BOM／CRLF／單獨 CR／UTF-16／Latin-1）為逐 byte 契約，禁止任何
+# EOL 轉換；置於上行之後，依「後行優先」覆寫 text eol=lf（fixtures.test.ts 斷言位元組簽章）
+tools/openapi-editor/__fixtures__/input/** -text
+# 預覽 bootstrap 以 ?raw 原樣嵌入 srcdoc、CSP 以其位元組 sha256 放行：入庫與
+# checkout 皆固定 LF（preview-bootstrap.dom.test.ts 斷言無 CR／BOM、ASCII-only）
+tools/openapi-editor/preview-bootstrap.js eol=lf
+
 # 簽入二進位資產顯式標記，不得僅賴 text=auto 內容啟發式誤判（防轉碼／轉換破壞）：
 # PNG 截圖／參考圖（06／07／09 sprint UI 佐證與比對圖）
 *.png binary

@@ -44,4 +44,12 @@ export const tools: Tool[] = [
     path: './tools/room-layout-planner/',
     status: 'available',
   },
+  {
+    slug: 'openapi-editor',
+    name: 'OpenAPI（Swagger）編輯預覽器',
+    description:
+      '編輯 OpenAPI YAML／JSON 並即時預覽 API 文件，可開啟本機檔案、下載 YAML／JSON、保存本機草稿（不含 Try it out／Authorize）',
+    path: './tools/openapi-editor/',
+    status: 'available',
+  },
 ]

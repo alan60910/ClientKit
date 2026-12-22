@@ -11,6 +11,7 @@ ClientKit 是純靜態網頁工具合集入口頁面，所有處理皆在瀏覽�
 | 影片格式轉換：MKV/MOV/AVI/WebM → MP4（`tools/video-converter/`） | ✅ 可用 |
 | Claude Code statusline 產生器（`tools/statusline-builder/`） | ✅ 可用 |
 | 房間家具擺放規劃器：房間／家具尺寸、拖移擺放、通道寬度警示與擺放建議（`tools/room-layout-planner/`） | ✅ 可用 |
+| OpenAPI（Swagger）編輯預覽器：YAML／JSON 編輯與 Swagger UI 即時預覽、開啟本機檔案、下載原格式或 YAML／JSON 轉換、本機草稿；不含 Try it out／Authorize（`tools/openapi-editor/`） | ✅ 可用 |
 
 ## Installation
 需求：Node.js >= 22。
@@ -91,6 +92,15 @@ wasm 二進位（版本 0.12.10，未經修改），其授權為 **GPL-2.0-or-la
 （內含 x264 等 GPL 元件）。原始碼與完整授權條款見
 [ffmpeg.wasm 專案](https://github.com/ffmpegwasm/ffmpeg.wasm)與
 [FFmpeg 官方](https://ffmpeg.org/legal.html)。
+
+OpenAPI（Swagger）編輯預覽器以 self-host 方式散布
+[swagger-ui-dist](https://github.com/swagger-api/swagger-ui)（版本 5.34.1，
+未經修改），授權為 **Apache-2.0**；授權全文與隨附的 `NOTICE` 一併發佈於站台
+`vendor/swagger-ui/`（`LICENSE`、`NOTICE`、`swagger-ui-bundle.js.LICENSE.txt`）。
+另打包使用 CodeMirror 6（`@codemirror/commands` 6.11.1、`lang-json` 6.0.2、
+`lang-yaml` 6.1.3、`language` 6.13.1、`lint` 6.9.7、`search` 6.7.2、`state`
+6.7.6、`view` 6.43.15）與 `@lezer/highlight` 1.2.5（皆 **MIT**），以及
+[`yaml`](https://github.com/eemeli/yaml) 2.9.1（**ISC**）。
 
 statusline-builder 工具的模型／effort 自動配色已於 06c 交付（`main.ts` 判定
 `mode === 'auto'` 回傳 `{ kind: 'auto' }`，`resolve.ts` 消費

@@ -16,6 +16,10 @@
     "scripts/publish-public-lib.mjs",
     "scripts/publish-public.mjs",
     "scripts/publish-public-lib.test.ts",
-    "scripts/publish-public.test.ts"
+    "scripts/publish-public.test.ts",
+    "scripts/publish-public-openapi-fixtures.test.ts",
+    "scripts/vendor-swagger-ui.mjs",
+    "scripts/vendor-swagger-ui.test.ts",
+    "scripts/scarf-settings.test.ts"
   ]
 }

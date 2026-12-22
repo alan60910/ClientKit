@@ -30,12 +30,17 @@
  * sequence/array comparison.
  */
 import { spawnSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  buildMarker,
+  PINNED_SWAGGER_UI_VERSION,
+  SWAGGER_UI_ASSETS,
+} from './vendor-swagger-ui.mjs'
 import {
   checkDanglingAnchors,
   checkEntryAnchors,
@@ -43,11 +48,21 @@ import {
   checkFfmpegVendorAssets,
   checkNerdFontRegression,
   checkNoUnderscoreToolDirs,
+  checkOpenApiEditorCsp,
+  checkOpenApiEditorJsBudget,
   checkPackageJsonFontDeps,
+  checkRoomLayoutNoCodeMirror,
   checkRoomLayoutPlannerBudget,
   checkStatuslineCssChunk,
+  checkSwaggerUiVendor,
   checkToolPageSkeleton,
   collectEntryAssetRefs,
+  collectOpenApiEditorChunks,
+  computeExpectedCspHashes,
+  measureOpenApiEditorJsGzip,
+  OPENAPI_EDITOR_JS_GZIP_CAP_BYTES,
+  OPENAPI_EDITOR_JS_GZIP_FLOOR_BYTES,
+  SWAGGER_UI_VENDOR_GZIP_CAP_BYTES,
   ENTRY_ALLOWED_INLINE_SCRIPTS,
   ENTRY_ANCHOR_SLUGS,
   extractInlineScripts,
@@ -108,7 +123,7 @@ const VALID_TOOL_HTML =
   '<!doctype html><html lang="zh-Hant"><head><meta name="description" content="d"></head><body><main>ok</main></body></html>'
 
 /** Builds a `dist/` tree under `dir` that passes every check in one shot. */
-function buildMinimalPassingDist(dir: string): void {
+function buildMinimalPassingDist(dir: string, rootDir: string): void {
   for (const slug of ENTRY_ANCHOR_SLUGS) {
     writeFile(dir, `tools/${slug}/index.html`, VALID_TOOL_HTML)
   }
@@ -125,6 +140,53 @@ function buildMinimalPassingDist(dir: string): void {
   writeFile(dir, 'vendor/ffmpeg/ffmpeg-core.js', '// stub')
   writeSparseFile(dir, 'vendor/ffmpeg/ffmpeg-core.wasm', MIN_WASM_BYTES + 1024)
   writeFile(dir, 'assets/tool-statusline-builder-abc123.css', '.x{color:red}')
+  buildOpenApiEditorFixture(dir, rootDir)
+}
+
+// --- openapi-editor fixture (T3.7) -------------------------------------------
+
+const FIXTURE_OVERRIDE_CSS = 'html{color-scheme:light}\nbody{margin:0}\n'
+const FIXTURE_BOOTSTRAP_SOURCE = `(function () {\n  var OVERRIDE_CSS = ${JSON.stringify(FIXTURE_OVERRIDE_CSS)};\n})();\n`
+const FIXTURE_BOOTSTRAP_HASH = createHash('sha256').update(Buffer.from(FIXTURE_BOOTSTRAP_SOURCE)).digest('base64')
+const FIXTURE_CSS_HASH = createHash('sha256').update(Buffer.from(FIXTURE_OVERRIDE_CSS)).digest('base64')
+const OAE_ENTRY_CHUNK = 'assets/tool-openapi-editor-aaa111.js'
+const OAE_WORKER_CHUNK = 'assets/parse.worker-bbb222.js'
+const OAE_THEME_CHUNK = 'assets/theme-ccc333.js'
+const OAE_HTML = `<!doctype html><html lang="zh-Hant"><head><meta name="description" content="d">
+<script type="module" crossorigin src="../../assets/tool-openapi-editor-aaa111.js"></script>
+<link rel="modulepreload" crossorigin href="../../assets/theme-ccc333.js">
+</head><body><main>ok</main></body></html>`
+
+/** Entry chunk text: worker via backtick new URL, theme via static import, both CSP hashes. */
+function oaeEntryChunkText(opts: { bootstrapHash?: string; extra?: string } = {}): string {
+  return (
+    'import{t as e}from"./theme-ccc333.js";' +
+    'const w=new Worker(new URL(`parse.worker-bbb222.js`,import.meta.url),{type:`module`});' +
+    `const csp="script-src 'sha256-${opts.bootstrapHash ?? FIXTURE_BOOTSTRAP_HASH}'; style-src-elem 'sha256-${FIXTURE_CSS_HASH}'";` +
+    'const c="cm-editor";' +
+    (opts.extra ?? '')
+  )
+}
+
+function buildOpenApiEditorFixture(distDir: string, rootDir: string): void {
+  writeFile(distDir, 'tools/openapi-editor/index.html', OAE_HTML)
+  writeFile(distDir, OAE_ENTRY_CHUNK, oaeEntryChunkText())
+  writeFile(distDir, OAE_WORKER_CHUNK, 'self.onmessage=()=>{};')
+  writeFile(distDir, OAE_THEME_CHUNK, 'export const t=1;')
+  writeFile(rootDir, 'tools/openapi-editor/preview-bootstrap.js', FIXTURE_BOOTSTRAP_SOURCE)
+  writeSwaggerVendor(distDir)
+}
+
+function writeSwaggerVendor(distDir: string, overrides: Record<string, Buffer | string> = {}): void {
+  const hashes: Record<string, string> = {}
+  for (const name of SWAGGER_UI_ASSETS) {
+    const content = overrides[name] ?? `/* ${name} */`
+    const target = join(distDir, 'vendor/swagger-ui', name)
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(target, content)
+    hashes[name] = createHash('sha256').update(content).digest('hex')
+  }
+  writeFileSync(join(distDir, 'vendor/swagger-ui/.version'), buildMarker(PINNED_SWAGGER_UI_VERSION, hashes))
 }
 
 // --- checkToolPageSkeleton ---------------------------------------------------
@@ -599,9 +661,252 @@ describe('runAllChecks — positive minimal dist fixture', () => {
   it('passes with zero failure messages against a fully-formed synthetic dist/', () => {
     const rootDir = makeTmpDir('vd-full-pass-')
     const distDir = join(rootDir, 'dist')
-    buildMinimalPassingDist(distDir)
+    buildMinimalPassingDist(distDir, rootDir)
     writeFile(rootDir, 'package.json', JSON.stringify({ name: 'fixture' }))
     expect(runAllChecks(distDir, rootDir)).toEqual([])
+  })
+})
+
+// --- openapi-editor checks (sprint 19 T3.7) ----------------------------------
+
+function makeOaeFixture(prefix: string): { rootDir: string; distDir: string } {
+  const rootDir = makeTmpDir(prefix)
+  const distDir = join(rootDir, 'dist')
+  buildOpenApiEditorFixture(distDir, rootDir)
+  return { rootDir, distDir }
+}
+
+describe('checkSwaggerUiVendor', () => {
+  it('passes a complete vendor dir with a matching marker', () => {
+    const { distDir } = makeOaeFixture('vd-sw-pass-')
+    expect(checkSwaggerUiVendor(distDir)).toEqual([])
+  })
+
+  it('flags a missing vendor dir', () => {
+    const distDir = makeTmpDir('vd-sw-nodir-')
+    expect(checkSwaggerUiVendor(distDir).join('\n')).toContain('missing dist/vendor/swagger-ui/')
+  })
+
+  it.each([...SWAGGER_UI_ASSETS])('flags a missing whitelisted file %s', (name) => {
+    const { distDir } = makeOaeFixture('vd-sw-missing-')
+    rmSync(join(distDir, 'vendor/swagger-ui', name))
+    expect(checkSwaggerUiVendor(distDir).join('\n')).toContain(`missing dist/vendor/swagger-ui/${name}`)
+  })
+
+  it('flags a missing .version marker', () => {
+    const { distDir } = makeOaeFixture('vd-sw-nomarker-')
+    rmSync(join(distDir, 'vendor/swagger-ui/.version'))
+    expect(checkSwaggerUiVendor(distDir).join('\n')).toContain('.version marker')
+  })
+
+  it('flags a marker whose first line is not the pinned version', () => {
+    const { distDir } = makeOaeFixture('vd-sw-badver-')
+    const markerPath = join(distDir, 'vendor/swagger-ui/.version')
+    const marker = readFileSync(markerPath, 'utf-8').replace(PINNED_SWAGGER_UI_VERSION, '0.0.1')
+    writeFileSync(markerPath, marker)
+    expect(checkSwaggerUiVendor(distDir).join('\n')).toContain(`expected the pinned swagger-ui-dist version "${PINNED_SWAGGER_UI_VERSION}"`)
+  })
+
+  it('flags a vendored file whose bytes no longer match the marker sha256', () => {
+    const { distDir } = makeOaeFixture('vd-sw-badsha-')
+    writeFileSync(join(distDir, 'vendor/swagger-ui/swagger-ui.css'), 'tampered')
+    expect(checkSwaggerUiVendor(distDir).join('\n')).toContain('swagger-ui.css does not match its sha256')
+  })
+
+  it('flags an .html page anywhere under the vendor dir (negative control)', () => {
+    const { distDir } = makeOaeFixture('vd-sw-html-')
+    writeFile(distDir, 'vendor/swagger-ui/index.html', '<html></html>')
+    writeFile(distDir, 'vendor/swagger-ui/nested/oauth2-redirect.html', '<html></html>')
+    const text = checkSwaggerUiVendor(distDir).join('\n')
+    expect(text).toContain('vendor/swagger-ui/index.html is an executable page')
+    expect(text).toContain('vendor/swagger-ui/nested/oauth2-redirect.html is an executable page')
+  })
+
+  it('flags a non-whitelisted extra file', () => {
+    const { distDir } = makeOaeFixture('vd-sw-extra-')
+    writeFile(distDir, 'vendor/swagger-ui/swagger-ui-bundle.js.map', '{}')
+    expect(checkSwaggerUiVendor(distDir).join('\n')).toContain('swagger-ui-bundle.js.map is not on the vendor whitelist')
+  })
+
+  it('flags the directory gzip total above the cap, and passes just under it', () => {
+    const { distDir } = makeOaeFixture('vd-sw-cap-')
+    // Random bytes ≈ incompressible, so gzip size ≈ raw size (+ ~0.1% overhead).
+    const over = randomBytes(SWAGGER_UI_VENDOR_GZIP_CAP_BYTES + 5_000)
+    writeSwaggerVendor(distDir, { 'swagger-ui-bundle.js': over })
+    expect(checkSwaggerUiVendor(distDir).join('\n')).toContain(`over the ${SWAGGER_UI_VENDOR_GZIP_CAP_BYTES}-byte cap`)
+
+    const under = randomBytes(SWAGGER_UI_VENDOR_GZIP_CAP_BYTES - 5_000)
+    writeSwaggerVendor(distDir, { 'swagger-ui-bundle.js': under })
+    expect(checkSwaggerUiVendor(distDir)).toEqual([])
+  })
+
+  it('pins the vendor cap at the PLAN value', () => {
+    expect(SWAGGER_UI_VENDOR_GZIP_CAP_BYTES).toBe(554_539)
+  })
+})
+
+describe('collectOpenApiEditorChunks / checkOpenApiEditorJsBudget', () => {
+  it('locates the worker chunk from a backtick new URL and follows relative imports', () => {
+    const { distDir } = makeOaeFixture('vd-oae-collect-')
+    const { chunks, workers, dangling } = collectOpenApiEditorChunks(distDir, OAE_HTML)
+    expect(new Set(chunks)).toEqual(new Set([OAE_ENTRY_CHUNK, OAE_WORKER_CHUNK, OAE_THEME_CHUNK]))
+    expect(workers).toEqual([OAE_WORKER_CHUNK])
+    expect(dangling).toEqual([])
+  })
+
+  it('also accepts double- and single-quoted new URL literals', () => {
+    for (const quote of ['"', "'"]) {
+      const { distDir } = makeOaeFixture('vd-oae-quote-')
+      writeFile(distDir, OAE_ENTRY_CHUNK, `new Worker(new URL(${quote}parse.worker-bbb222.js${quote}, import.meta.url));`)
+      expect(collectOpenApiEditorChunks(distDir, OAE_HTML).workers).toEqual([OAE_WORKER_CHUNK])
+    }
+  })
+
+  it('passes the fixture and measures the sum of per-chunk gzip-9 sizes', () => {
+    const { distDir } = makeOaeFixture('vd-oae-pass-')
+    expect(checkOpenApiEditorJsBudget(distDir)).toEqual([])
+    const measured = measureOpenApiEditorJsGzip(distDir)
+    expect(measured?.perChunk.map((c) => c.path).sort()).toEqual([OAE_ENTRY_CHUNK, OAE_THEME_CHUNK, OAE_WORKER_CHUNK].sort())
+    expect(measured?.total).toBe(measured?.perChunk.reduce((s, c) => s + c.bytes, 0))
+  })
+
+  it('reports the standard missing-file message when the page was not built', () => {
+    const distDir = makeTmpDir('vd-oae-nohtml-')
+    expect(checkOpenApiEditorJsBudget(distDir)).toEqual([
+      'missing dist/tools/openapi-editor/index.html (did you run "npm run build" first?)',
+    ])
+    expect(measureOpenApiEditorJsGzip(distDir)).toBeNull()
+  })
+
+  it('fails loudly when no worker chunk can be located (would silently under-count)', () => {
+    const { distDir } = makeOaeFixture('vd-oae-noworker-')
+    writeFile(distDir, OAE_ENTRY_CHUNK, 'import{t as e}from"./theme-ccc333.js";')
+    expect(checkOpenApiEditorJsBudget(distDir).join('\n')).toContain('no worker chunk found')
+  })
+
+  it('flags a dangling chunk reference', () => {
+    const { distDir } = makeOaeFixture('vd-oae-dangling-')
+    rmSync(join(distDir, OAE_WORKER_CHUNK))
+    expect(checkOpenApiEditorJsBudget(distDir).join('\n')).toContain(`references dist/${OAE_WORKER_CHUNK} but it does not exist`)
+  })
+
+  it('flags the gzip total above the cap with a per-chunk breakdown (worker chunk counted)', () => {
+    const { distDir } = makeOaeFixture('vd-oae-over-')
+    // Pushes only the *worker* over: proves the worker is part of the sum.
+    writeIncompressibleFile(distDir, OAE_WORKER_CHUNK, OPENAPI_EDITOR_JS_GZIP_CAP_BYTES + 2_000)
+    const text = checkOpenApiEditorJsBudget(distDir).join('\n')
+    expect(text).toContain(`over the ${OPENAPI_EDITOR_JS_GZIP_CAP_BYTES}-byte cap`)
+    expect(text).toContain(`${OAE_WORKER_CHUNK} `)
+  })
+
+  it('counts a shared chunk pulled in by a relative import', () => {
+    const { distDir } = makeOaeFixture('vd-oae-shared-')
+    writeFile(distDir, OAE_ENTRY_CHUNK, oaeEntryChunkText({ extra: 'import("./big-ddd444.js");' }))
+    writeIncompressibleFile(distDir, 'assets/big-ddd444.js', OPENAPI_EDITOR_JS_GZIP_CAP_BYTES + 2_000)
+    expect(checkOpenApiEditorJsBudget(distDir).join('\n')).toContain('big-ddd444.js')
+  })
+
+  it('passes just under the cap', () => {
+    const { distDir } = makeOaeFixture('vd-oae-under-')
+    writeIncompressibleFile(distDir, OAE_WORKER_CHUNK, OPENAPI_EDITOR_JS_GZIP_CAP_BYTES - 5_000)
+    expect(checkOpenApiEditorJsBudget(distDir)).toEqual([])
+  })
+
+  it('keeps the cap at or above the dependency floor (T0.7)', () => {
+    expect(OPENAPI_EDITOR_JS_GZIP_FLOOR_BYTES).toBe(157_612)
+    expect(OPENAPI_EDITOR_JS_GZIP_CAP_BYTES).toBeGreaterThanOrEqual(OPENAPI_EDITOR_JS_GZIP_FLOOR_BYTES)
+  })
+})
+
+describe('computeExpectedCspHashes / checkOpenApiEditorCsp', () => {
+  it('derives both hashes from the bootstrap source bytes', () => {
+    const { rootDir } = makeOaeFixture('vd-csp-derive-')
+    expect(computeExpectedCspHashes(rootDir)).toEqual({ bootstrap: FIXTURE_BOOTSTRAP_HASH, overrideCss: FIXTURE_CSS_HASH })
+  })
+
+  it('agrees with the BOOTSTRAP_SHA256 / OVERRIDE_CSS_SHA256 constants in preview-doc.ts (real repo)', () => {
+    const real = computeExpectedCspHashes(repoRoot)
+    const docSource = readFileSync(resolve(repoRoot, 'tools/openapi-editor/preview-doc.ts'), 'utf-8')
+    expect(real).toEqual({
+      bootstrap: /BOOTSTRAP_SHA256 = '([^']+)'/.exec(docSource)?.[1],
+      overrideCss: /OVERRIDE_CSS_SHA256 = '([^']+)'/.exec(docSource)?.[1],
+    })
+  })
+
+  it('reports an error when the bootstrap source or its CSS literal is missing', () => {
+    const rootDir = makeTmpDir('vd-csp-nosrc-')
+    expect(computeExpectedCspHashes(rootDir)).toHaveProperty('error')
+    writeFile(rootDir, 'tools/openapi-editor/preview-bootstrap.js', '// no css literal')
+    expect(computeExpectedCspHashes(rootDir)).toHaveProperty('error')
+  })
+
+  it('passes when the built JS carries both tokens', () => {
+    const { rootDir, distDir } = makeOaeFixture('vd-csp-pass-')
+    expect(checkOpenApiEditorCsp(distDir, rootDir)).toEqual([])
+  })
+
+  it('flags a stale bootstrap hash (bootstrap edited, constant not updated)', () => {
+    const { rootDir, distDir } = makeOaeFixture('vd-csp-stale-')
+    writeFile(rootDir, 'tools/openapi-editor/preview-bootstrap.js', `${FIXTURE_BOOTSTRAP_SOURCE}// edited\n`)
+    const text = checkOpenApiEditorCsp(distDir, rootDir).join('\n')
+    expect(text).toContain('no CSP \'sha256-')
+    expect(text).toContain(`'sha256-${FIXTURE_BOOTSTRAP_HASH}' which matches neither`)
+  })
+
+  it('flags a built JS with no sha256 tokens at all (preview-doc not bundled)', () => {
+    const { rootDir, distDir } = makeOaeFixture('vd-csp-none-')
+    writeFile(distDir, OAE_ENTRY_CHUNK, 'import{t as e}from"./theme-ccc333.js";new URL(`parse.worker-bbb222.js`,import.meta.url);')
+    expect(checkOpenApiEditorCsp(distDir, rootDir)).toHaveLength(2)
+  })
+
+  it('reports the missing-file message when the page was not built', () => {
+    const rootDir = makeTmpDir('vd-csp-nohtml-')
+    expect(checkOpenApiEditorCsp(join(rootDir, 'dist'), rootDir)[0]).toContain('missing dist/tools/openapi-editor/index.html')
+  })
+})
+
+describe('checkRoomLayoutNoCodeMirror', () => {
+  function writeRoom(distDir: string, jsText: string, cssText = '.x{}'): void {
+    writeFile(
+      distDir,
+      `tools/${ROOM_LAYOUT_PLANNER_SLUG}/index.html`,
+      '<html><head><script type="module" src="../../assets/room.js"></script><link rel="stylesheet" href="../../assets/room.css"></head></html>',
+    )
+    writeFile(distDir, 'assets/room.js', jsText)
+    writeFile(distDir, 'assets/room.css', cssText)
+  }
+
+  it('passes when none of the room-layout chunks mention cm-editor', () => {
+    const distDir = makeTmpDir('vd-room-cm-pass-')
+    writeRoom(distDir, 'console.log(1)')
+    expect(checkRoomLayoutNoCodeMirror(distDir)).toEqual([])
+  })
+
+  it('flags a JS chunk containing cm-editor', () => {
+    const distDir = makeTmpDir('vd-room-cm-js-')
+    writeRoom(distDir, 'const c="cm-editor"')
+    expect(checkRoomLayoutNoCodeMirror(distDir).join('\n')).toContain('assets/room.js')
+  })
+
+  it('flags a CSS chunk containing cm-editor', () => {
+    const distDir = makeTmpDir('vd-room-cm-css-')
+    writeRoom(distDir, 'x', '.cm-editor{}')
+    expect(checkRoomLayoutNoCodeMirror(distDir).join('\n')).toContain('assets/room.css')
+  })
+
+  it('reports the missing-file message when the room page was not built', () => {
+    expect(checkRoomLayoutNoCodeMirror(makeTmpDir('vd-room-cm-none-'))[0]).toContain('missing dist/tools/room-layout-planner/index.html')
+  })
+})
+
+describe('runAllChecks — openapi-editor wiring', () => {
+  it('surfaces a vendor failure through runAllChecks', () => {
+    const rootDir = makeTmpDir('vd-all-oae-')
+    const distDir = join(rootDir, 'dist')
+    buildMinimalPassingDist(distDir, rootDir)
+    writeFile(rootDir, 'package.json', JSON.stringify({ name: 'fixture' }))
+    rmSync(join(distDir, 'vendor/swagger-ui/NOTICE'))
+    expect(runAllChecks(distDir, rootDir).join('\n')).toContain('missing dist/vendor/swagger-ui/NOTICE')
   })
 })
 
@@ -644,7 +949,7 @@ describe('verify-dist.mjs — CLI shell smoke test (spawned child process)', () 
   it('exits 0 and prints the success line for a fully-valid synthetic dist/rootDir', () => {
     const rootDir = makeTmpDir('vd-main-pass-')
     const distDir = join(rootDir, 'dist')
-    buildMinimalPassingDist(distDir)
+    buildMinimalPassingDist(distDir, rootDir)
     writeFile(rootDir, 'package.json', JSON.stringify({ name: 'fixture' }))
 
     const result = runVerifyDistCli(rootDir, distDir)
